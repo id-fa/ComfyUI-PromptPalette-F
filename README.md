@@ -216,6 +216,8 @@ Nodes 2.0モードでは編集モード時の設定行に省略表示されま�
 | `text` | STRING | アクティブなタブの内容 |
 | `label` | STRING | アクティブなタブの名前（`Tab 1`、`Tab 2`、または改名した名前） |
 
+> 💡 アクティブなタブの名前は、非表示のウィジェット `label` としても保持されています。[Node Value Template](#node-value-template) から `%PromptTabs.label%` で参照できます（配線不要）。
+
 ---
 
 # Prompt Tabs + Translate
@@ -245,6 +247,8 @@ Nodes 2.0モードでは編集モード時の設定行に省略表示されま�
 | `source` | STRING | アクティブなタブの原文 |
 | `translated` | STRING | アクティブなタブの翻訳文 |
 | `label` | STRING | アクティブなタブの名前 |
+
+> 💡 アクティブなタブの名前は、非表示のウィジェット `label` としても保持されています。[Node Value Template](#node-value-template) から `%PromptTabsTranslate.label%` で参照できます（配線不要）。
 
 ---
 
@@ -746,6 +750,8 @@ Outputs:
 | `text` | STRING | The content of the active tab |
 | `label` | STRING | The name of the active tab (`Tab 1`, `Tab 2`, or whatever you renamed it to) |
 
+> 💡 The active tab's name is also kept in a hidden widget named `label`, so a `Node Value Template` node can read it as `%PromptTabs.label%` without a wire.
+
 This node ships a small JavaScript widget (in `web/`), so it needs a ComfyUI version that loads custom-node frontends. If the frontend fails to load it degrades to a plain multiline text box.
 
 ---
@@ -775,6 +781,8 @@ Outputs:
 | `source` | STRING | The active tab's source text |
 | `translated` | STRING | The active tab's translated text |
 | `label` | STRING | The name of the active tab |
+
+> 💡 The active tab's name is also kept in a hidden widget named `label`, so a `Node Value Template` node can read it as `%PromptTabsTranslate.label%` without a wire.
 
 ---
 

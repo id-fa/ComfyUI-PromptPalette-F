@@ -23,6 +23,24 @@ function hideWidget(widget) {
   }
 }
 
+// Hidden, frontend-only widget that mirrors the ACTIVE tab's name, so other
+// nodes can read it by widget name — e.g. Node Value Template's
+// `%PromptTabs.label%`. Not serialized and not sent to the backend (the `label`
+// OUTPUT is still derived from `tabs_data` in Python). Appended last so the
+// saved `widgets_values` indices of the real inputs never shift.
+function addLabelWidget(node) {
+  let w = node.widgets?.find((x) => x.name === "label");
+  if (!w && node.addWidget) {
+    w = node.addWidget("text", "label", "", () => {}, { serialize: false });
+  }
+  if (!w) {
+    return null;
+  }
+  w.serialize = false;
+  hideWidget(w);
+  return w;
+}
+
 app.registerExtension({
   name: "idfa.PromptTabs",
   async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -71,6 +89,7 @@ function setupPromptTabs(node) {
   }
 
   hideWidget(dataWidget);
+  const labelWidget = addLabelWidget(node);
 
   // store = { tabs: [{ name, text }], active: index }
   let store = { tabs: [{ name: "Tab 1", text: "" }], active: 0 };
@@ -361,6 +380,11 @@ function setupPromptTabs(node) {
       ...store.tabs.map((t, i) => makeTab(t, i)),
       makePlus()
     );
+    if (labelWidget) {
+      // Keep the hidden `label` widget on the active tab's name (every state
+      // change — switch/add/delete/move/rename/reload — ends in render()).
+      labelWidget.value = store.tabs[store.active]?.name ?? "";
+    }
     node.setDirtyCanvas(true, true);
     scheduleAdjustEditorHeights(node);
   }
