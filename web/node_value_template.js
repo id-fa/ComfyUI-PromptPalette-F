@@ -288,20 +288,90 @@ const DATE_SAMPLES = [
   "hh-mm-ss",
 ];
 
-// Modifiers offered by the picker. `arg: true` reveals the separator input.
-const MODIFIERS = [
-  {
-    name: "basename",
-    label: "basename — パスからディレクトリ名と拡張子を除く",
-    arg: false,
+// ---------------------------------------------------------------------------
+// UI language: Japanese when ComfyUI's locale is Japanese, English otherwise.
+// ---------------------------------------------------------------------------
+
+const UI_TEXT = {
+  ja: {
+    pickButton: "🔍 ノードの値を挿入…",
+    modalTitle: "値・日付トークンを挿入",
+    close: "閉じる",
+    closeTitle: "閉じる (Esc)",
+    insert: "挿入",
+    selectPrompt: "挿入するトークンを選択してください",
+    nodeOrDate: "ノード / 日付",
+    dateOption: "📅 日付フォーマット (%date:…%)",
+    modifier: "修飾子",
+    addModifier: "＋ 追加",
+    noModifiers: "（修飾子なし）",
+    removeModifier: "この修飾子を削除",
+    hintChoose:
+      "ノード（Node name for S&R / タイトル）または日付フォーマットを選択してください。",
+    hintNoWidgets: "このノードには参照できるウィジェットがありません。",
+    modBasename: "basename — パスからディレクトリ名と拡張子を除く",
+    modFirstword: "firstword — 区切り文字までの最初の単語のみ",
+    modFirstwordArg: "区切り文字（空 = スペースまたは _）",
+    modTrim: "trim — 前後の空白文字を除去",
   },
+  en: {
+    pickButton: "🔍 Insert node value…",
+    modalTitle: "Insert value / date token",
+    close: "Close",
+    closeTitle: "Close (Esc)",
+    insert: "Insert",
+    selectPrompt: "Select a token to insert",
+    nodeOrDate: "Node / Date",
+    dateOption: "📅 Date format (%date:…%)",
+    modifier: "Modifier",
+    addModifier: "＋ Add",
+    noModifiers: "(no modifiers)",
+    removeModifier: "Remove this modifier",
+    hintChoose: "Choose a node (Node name for S&R / title) or the date format.",
+    hintNoWidgets: "This node has no widgets that can be referenced.",
+    modBasename: "basename — strip the directory and the extension from a path",
+    modFirstword: "firstword — only the text before the first separator",
+    modFirstwordArg: "Separator (empty = space or _)",
+    modTrim: "trim — remove leading/trailing whitespace",
+  },
+};
+
+// ComfyUI's own language setting ("Comfy.Locale") decides; the browser language
+// is only a fallback for frontends that don't have that setting. Read on every
+// call so a language change is picked up the next time the UI is built.
+function uiLang() {
+  let loc;
+  try {
+    loc = app.extensionManager?.setting?.get?.("Comfy.Locale");
+  } catch (e) {
+    loc = undefined;
+  }
+  if (!loc) {
+    try {
+      loc = app.ui?.settings?.getSettingValue?.("Comfy.Locale");
+    } catch (e) {
+      loc = undefined;
+    }
+  }
+  if (!loc) loc = (typeof navigator !== "undefined" && navigator.language) || "en";
+  return String(loc).toLowerCase().startsWith("ja") ? "ja" : "en";
+}
+
+function t(key) {
+  return UI_TEXT[uiLang()][key] ?? UI_TEXT.en[key] ?? key;
+}
+
+// Modifiers offered by the picker. `arg: true` reveals the separator input.
+// `label` / `argPlaceholder` are UI_TEXT keys, resolved with t() when shown.
+const MODIFIERS = [
+  { name: "basename", label: "modBasename", arg: false },
   {
     name: "firstword",
-    label: "firstword — 区切り文字までの最初の単語のみ",
+    label: "modFirstword",
     arg: true,
-    argPlaceholder: "区切り文字（空 = スペースまたは _）",
+    argPlaceholder: "modFirstwordArg",
   },
-  { name: "trim", label: "trim — 前後の空白文字を除去", arg: false },
+  { name: "trim", label: "modTrim", arg: false },
 ];
 
 // Render a modifier back into token syntax. The argument is quoted (single
@@ -744,11 +814,11 @@ function openTokenPicker(node) {
   const header = document.createElement("div");
   header.className = "nvt-modal-header";
   const hb = document.createElement("b");
-  hb.textContent = "値・日付トークンを挿入 / Insert token";
+  hb.textContent = t("modalTitle");
   const closeBtn = document.createElement("button");
   closeBtn.className = "nvt-modal-close";
   closeBtn.textContent = "✕";
-  closeBtn.title = "閉じる (Esc)";
+  closeBtn.title = t("closeTitle");
   closeBtn.addEventListener("click", closeTokenPicker);
   header.appendChild(hb);
   header.appendChild(closeBtn);
@@ -769,11 +839,11 @@ function openTokenPicker(node) {
   preview.className = "nvt-token-preview";
   const insertBtn = document.createElement("button");
   insertBtn.className = "nvt-btn nvt-btn-primary";
-  insertBtn.textContent = "挿入";
+  insertBtn.textContent = t("insert");
   insertBtn.disabled = true;
   const cancelBtn = document.createElement("button");
   cancelBtn.className = "nvt-btn";
-  cancelBtn.textContent = "閉じる";
+  cancelBtn.textContent = t("close");
   footer.appendChild(preview);
   footer.appendChild(cancelBtn);
   footer.appendChild(insertBtn);
@@ -796,7 +866,7 @@ function openTokenPicker(node) {
       preview.textContent = token;
       insertBtn.disabled = false;
     } else {
-      preview.textContent = "挿入するトークンを選択してください";
+      preview.textContent = t("selectPrompt");
       insertBtn.disabled = true;
     }
   }
@@ -845,7 +915,7 @@ function openTokenPicker(node) {
   const selectRowEl = document.createElement("div");
   selectRowEl.className = "nvt-modal-row";
   const titleLabel = document.createElement("label");
-  titleLabel.textContent = "ノード / 日付";
+  titleLabel.textContent = t("nodeOrDate");
   const titleSelect = document.createElement("select");
   titleSelect.className = "nvt-modal-select";
 
@@ -858,7 +928,7 @@ function openTokenPicker(node) {
   // Date-format entry lives inside the same dropdown as a special item.
   const dateOpt = document.createElement("option");
   dateOpt.value = NVT_DATE_OPTION;
-  dateOpt.textContent = "📅 日付フォーマット (%date:…%)";
+  dateOpt.textContent = t("dateOption");
   titleSelect.appendChild(dateOpt);
 
   // Node titles (only nodes that have widgets; self excluded — see collectTitleMap).
@@ -884,13 +954,13 @@ function openTokenPicker(node) {
   const modRow = document.createElement("div");
   modRow.className = "nvt-modal-row";
   const modLabel = document.createElement("label");
-  modLabel.textContent = "修飾子";
+  modLabel.textContent = t("modifier");
   const modSelect = document.createElement("select");
   modSelect.className = "nvt-modal-select";
   for (const m of MODIFIERS) {
     const opt = document.createElement("option");
     opt.value = m.name;
-    opt.textContent = m.label;
+    opt.textContent = t(m.label);
     modSelect.appendChild(opt);
   }
   const modArg = document.createElement("input");
@@ -898,7 +968,7 @@ function openTokenPicker(node) {
   modArg.type = "text";
   const modAdd = document.createElement("button");
   modAdd.className = "nvt-mod-add";
-  modAdd.textContent = "＋ 追加";
+  modAdd.textContent = t("addModifier");
   modRow.appendChild(modLabel);
   modRow.appendChild(modSelect);
   modRow.appendChild(modArg);
@@ -915,7 +985,7 @@ function openTokenPicker(node) {
     const def = MODIFIERS.find((m) => m.name === modSelect.value);
     const takesArg = !!def?.arg;
     modArg.style.display = takesArg ? "" : "none";
-    modArg.placeholder = def?.argPlaceholder || "";
+    modArg.placeholder = def?.argPlaceholder ? t(def.argPlaceholder) : "";
     if (!takesArg) modArg.value = "";
   }
 
@@ -924,7 +994,7 @@ function openTokenPicker(node) {
     if (state.mods.length === 0) {
       const none = document.createElement("span");
       none.className = "nvt-mod-none";
-      none.textContent = "（修飾子なし）";
+      none.textContent = t("noModifiers");
       chips.appendChild(none);
       return;
     }
@@ -935,7 +1005,7 @@ function openTokenPicker(node) {
       text.textContent = "|" + spec;
       const del = document.createElement("button");
       del.textContent = "✕";
-      del.title = "この修飾子を削除";
+      del.title = t("removeModifier");
       del.addEventListener("click", () => {
         state.mods.splice(idx, 1);
         renderChips();
@@ -982,13 +1052,13 @@ function openTokenPicker(node) {
   function renderProps(title) {
     clearList();
     if (!title) {
-      showHint("ノード（Node name for S&R / タイトル）または日付フォーマットを選択してください。");
+      showHint(t("hintChoose"));
       return;
     }
     const targetNode = titleMap.get(title)?.node;
     const widgets = (targetNode?.widgets || []).filter((w) => w && w.name);
     if (widgets.length === 0) {
-      showHint("このノードには参照できるウィジェットがありません。");
+      showHint(t("hintNoWidgets"));
       return;
     }
     widgets.forEach((w, idx) => {
@@ -1049,11 +1119,13 @@ function addPickerButton(node) {
 
   const btn = document.createElement("button");
   btn.className = "nvt-pick-btn";
-  btn.textContent = "🔍 ノードの値を挿入…";
+  btn.textContent = t("pickButton");
   // Runs before the button steals focus, so the caret of the box the user was
   // typing in is captured even if no other event had recorded it yet.
   btn.addEventListener("pointerdown", () => {
     captureCaretNow(node);
+    // The label was set when the node was created; follow a later language change.
+    btn.textContent = t("pickButton");
   });
   btn.addEventListener("click", (e) => {
     e.preventDefault();

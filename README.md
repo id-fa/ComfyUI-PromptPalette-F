@@ -500,7 +500,7 @@ Smarty のように、トークンの値へ修飾子を適用できます。`|` 
 
 ## 値の挿入ヘルパー（モーダル）
 
-トークンを手打ちしなくても、ノード上の **「🔍 ノードの値を挿入…」** ボタンからモーダルを開いて挿入できます。
+トークンを手打ちしなくても、ノード上の **「🔍 ノードの値を挿入…」** ボタンからモーダルを開いて挿入できます。ボタンとモーダルの表示言語は、ComfyUI の言語設定が日本語のときは日本語、それ以外のときは英語になります。
 
 1. プルダウンから対象を選択します。一覧には **「📅 日付フォーマット」** 項目と、ウィジェットを持つ各ノード（自ノードは除外）が並びます。ノードは「Node name for S&R」の値で表示され、タイトルが異なる場合は `LoadImage  (画像を読み込む)` のように括弧内にタイトルを併記します
 2. 選択に応じて下のリストが切り替わります:
@@ -1026,14 +1026,14 @@ Smarty-style modifiers post-process a token's value. Separate them with `|`; cha
 
 ### Insert helper (modal)
 
-Instead of typing tokens by hand, click the **"🔍 ノードの値を挿入… / Insert token"** button on the node to open a modal.
+Instead of typing tokens by hand, click the **"🔍 Insert node value…"** button on the node to open a modal. The button and the modal are shown in Japanese when ComfyUI's language is Japanese, and in English otherwise.
 
-1. Pick a target from the dropdown. It lists a **"📅 日付フォーマット" (date format)** entry plus each node that has widgets (the node itself is excluded). Nodes are listed by their "Node name for S&R" value; when the title differs it is shown in parentheses, e.g. `LoadImage  (画像を読み込む)`.
+1. Pick a target from the dropdown. It lists a **"📅 Date format"** entry plus each node that has widgets (the node itself is excluded). Nodes are listed by their "Node name for S&R" value; when the title differs it is shown in parentheses, e.g. `LoadImage  (画像を読み込む)`.
 2. The list below switches based on your choice:
    - **A node** → that node's widget names and current values.
    - **The date-format entry** → `%date:…%` samples (`yyyy-MM-dd`, `yyyy-MM-dd_hh-mm-ss`, etc.) with live previews.
 3. Click a row to select it (double-click inserts immediately and keeps the modal open).
-4. Optionally pick a modifier from the **修飾子 (modifier)** dropdown and click **＋ 追加** to chain it (the separator field only appears for `firstword`). Added modifiers show up as chips you can remove individually with `✕`, and the preview shows the finished token.
+4. Optionally pick a modifier from the **Modifier** dropdown and click **＋ Add** to chain it (the separator field only appears for `firstword`). Added modifiers show up as chips you can remove individually with `✕`, and the preview shows the finished token.
 5. Click **Insert** to drop the token at the caret position in `template`.
 
 The date-format entry is always available even when there are no other nodes to reference. The node widget list is only expanded for the one node you pick, so it stays fast even with many nodes in the graph. Works in both Classic and Nodes 2.0 modes.
