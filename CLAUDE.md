@@ -520,8 +520,9 @@ This project requires no build process or package management - it's a pure Comfy
 - **V3 Extension**: `PromptPaletteExtension.get_node_list()` returns every node class (ten as of 2026-11-10, `PlamoTranslate_F` last). Only defined if `V3_AVAILABLE`
 - **V1 Legacy Exports**: `NODE_CLASS_MAPPINGS`, `NODE_DISPLAY_NAME_MAPPINGS`, `WEB_DIRECTORY` (always defined). All nodes registered
 
-### __init__.py Structure (5 lines):
-- **V1-only Entry Point**: Imports and exports V1 mappings directly from nodes.py
+### __init__.py Structure:
+- **V1-only Entry Point**: imports the node classes + `WEB_DIRECTORY` from nodes.py and spells out `NODE_CLASS_MAPPINGS` / `NODE_DISPLAY_NAME_MAPPINGS` as **dict literals** (since 2026-12-11). ComfyUI Manager's crawler reads `__init__.py` as text without importing it, so a plain re-export from nodes.py was invisible to it. The dicts duplicate the ones in nodes.py on purpose — **when adding a node, update both**; `TestStaticInitMappings` (parses `__init__.py` with `ast`) fails if they drift
+- **No frontend-only nodes**: every node has a Python class, so there is no JS-registered node that would need a `cnr_id` property (checked 2026-12-11 — no `registerNodeType` in `web/`)
 - **Reason**: V3 `web_directory` property issue prevents JavaScript file loading
 - **Future**: Will be updated to use `comfy_entrypoint` when V3 web_directory is fixed
 

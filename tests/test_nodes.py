@@ -34,6 +34,53 @@ from nodes import (  # noqa: E402
 )
 
 
+class TestStaticInitMappings(unittest.TestCase):
+    """__init__.py must spell both mappings out as dict literals.
+
+    ComfyUI Manager's crawler reads __init__.py as text instead of importing
+    it, so the mappings are duplicated there on purpose. These tests parse the
+    file (no import — it uses a relative import) and make sure the copy has
+    not drifted from nodes.py.
+    """
+
+    @staticmethod
+    def _literal_dicts():
+        import ast
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "__init__.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        found = {}
+        for stmt in tree.body:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+                target = stmt.targets[0]
+                if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Dict):
+                    found[target.id] = stmt.value
+        return found
+
+    def test_class_mappings_are_a_literal_matching_nodes(self):
+        import ast
+
+        node = self._literal_dicts().get("NODE_CLASS_MAPPINGS")
+        self.assertIsNotNone(node, "NODE_CLASS_MAPPINGS must be a dict literal")
+        static = {}
+        for key, value in zip(node.keys, node.values):
+            self.assertIsInstance(key, ast.Constant)
+            self.assertIsInstance(value, ast.Name)
+            static[key.value] = value.id
+        self.assertEqual(
+            static,
+            {k: cls.__name__ for k, cls in nodes.NODE_CLASS_MAPPINGS.items()},
+        )
+
+    def test_display_names_are_a_literal_matching_nodes(self):
+        import ast
+
+        node = self._literal_dicts().get("NODE_DISPLAY_NAME_MAPPINGS")
+        self.assertIsNotNone(node, "NODE_DISPLAY_NAME_MAPPINGS must be a dict literal")
+        self.assertEqual(ast.literal_eval(node), nodes.NODE_DISPLAY_NAME_MAPPINGS)
+
+
 class TestStandaloneImport(unittest.TestCase):
     def test_runs_in_v1_mode(self):
         # The whole point: these tests exercise the V1 (tuple) return path.
