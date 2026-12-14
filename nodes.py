@@ -2988,6 +2988,55 @@ except Exception:
     pass
 
 
+class MetadataViewer_F(BaseNodeClass):
+    """Show the metadata embedded in an image / video, without running the graph.
+
+    A pure viewer: the file is dropped on the node (or picked with its Load
+    button) and parsed entirely in the browser by ``web/metadata_reader.js`` /
+    ``web/metadata_viewer.js`` — PNG text chunks, EXIF / XMP, MP4 and Matroska
+    tags, and a readable summary (prompts, sampler settings, models, LoRAs)
+    built from them. Nothing is uploaded and nothing is stored in the workflow.
+
+    The Python class exists only so the node is registered: it has no inputs
+    and no outputs, so ComfyUI never executes it. Do NOT move the parsing
+    here — it would need an upload and a queue run, which is exactly what this
+    node avoids.
+    """
+
+    if V3_AVAILABLE:
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(
+                node_id="MetadataViewer_F",
+                display_name="Metadata Viewer-F",
+                category="Prompt Palette-F",
+                inputs=[],
+                outputs=[],
+            )
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {}}
+
+    RETURN_TYPES = ()
+    RETURN_NAMES = ()
+    FUNCTION = "execute"
+    CATEGORY = "Prompt Palette-F"
+    DESCRIPTION = (
+        "Drop an image or video on the node to read its embedded metadata "
+        "(prompt, workflow, EXIF, video tags) on the spot. Runs in the "
+        "browser; the graph is not executed."
+    )
+
+    @classmethod
+    def execute(cls):
+        # Never reached in practice (no outputs, not an output node).
+        if V3_AVAILABLE:
+            return io.NodeOutput()
+        else:
+            return ()
+
+
 # V3 Extension entrypoint (only if V3 is available)
 if V3_AVAILABLE:
     class PromptPaletteExtension(ComfyExtension):
@@ -2996,7 +3045,7 @@ if V3_AVAILABLE:
             return os.path.join(os.path.dirname(os.path.realpath(__file__)), "web")
 
         async def get_node_list(self):
-            return [PromptPalette_F, SimpleMultiConcatText, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F]
+            return [PromptPalette_F, SimpleMultiConcatText, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F, MetadataViewer_F]
 
     async def comfy_entrypoint():
         return PromptPaletteExtension()
@@ -3014,6 +3063,7 @@ NODE_CLASS_MAPPINGS = {
     "GemmaTranslate": GemmaTranslate,
     "GemmaImagePrompt": GemmaImagePrompt,
     "PlamoTranslate_F": PlamoTranslate_F,
+    "MetadataViewer_F": MetadataViewer_F,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptPalette_F": "PromptPalette-F",
@@ -3026,5 +3076,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "GemmaTranslate": "Gemma Translate",
     "GemmaImagePrompt": "Gemma Image Prompt",
     "PlamoTranslate_F": "PlamoTranslate-F",
+    "MetadataViewer_F": "Metadata Viewer-F",
 }
 WEB_DIRECTORY = os.path.join(os.path.dirname(os.path.realpath(__file__)), "web")

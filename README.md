@@ -14,6 +14,7 @@
 | [Gemma Image Prompt](#gemma-image-prompt実験的ノード) | 画像や動画を Gemma4 / Qwen3-VL で解析し、画像生成用プロンプトを作成 |
 | [PlamoTranslate-F](#plamotranslate-f) | PLaMo3 翻訳モデルをローカル実行。入力中のリアルタイム翻訳にも対応 |
 | [Node Value Template](#node-value-template) | 他ノードのプロパティ値をテンプレート出力 |
+| [Metadata Viewer-F](#metadata-viewer-f) | 画像・動画をドロップするだけで、グラフを実行せずに埋め込みメタデータ（プロンプト・ワークフロー等）を表示 |
 
 [English](#comfyui-promptpalette-f-1)
 
@@ -528,6 +529,49 @@ Smarty のように、トークンの値へ修飾子を適用できます。`|` 
   - `Error (stop the job)` — 解決できないトークン（ノード・ウィジェットが見つからない、または未知の修飾子）が 1 つでもあると、このノードがエラーになりジョブが停止します。エラーメッセージに該当トークンが表示されます。停止するのはこのノードの実行時点なので、それより前に実行されるノードは動きます。
 - フロントエンドJSが読み込まれない環境では、`template` をそのまま素通しします（トークン未解決）。
 
+# Metadata Viewer-F
+
+- カテゴリ: `Prompt Palette-F`
+- 入力・出力: なし（表示専用ノード）
+
+画像や動画に埋め込まれたメタデータを、**グラフを実行せずに**その場で確認するためのビューアです。ノードにファイルをドラッグ＆ドロップするか、`📂 開く…` ボタンで選択します。解析はすべてブラウザ内で行われ、ファイルはサーバーにアップロードされません。
+
+## 対応形式
+
+| 種類 | 形式 | 読み取る情報 |
+|---|---|---|
+| 画像 | PNG / APNG | `tEXt` / `zTXt` / `iTXt`（`parameters`・`prompt`・`workflow` など）、EXIF |
+| 画像 | JPEG | EXIF（`UserComment` など）、XMP、コメント |
+| 画像 | WebP | EXIF（ComfyUI の `prompt:` / `workflow:`）、XMP、アニメーション情報 |
+| 画像 | GIF | コメント、フレーム数 |
+| 動画 | MP4 / MOV | コンテナのメタデータ（ComfyUI の `prompt` / `workflow`、VHS の `comment` など）、トラック情報 |
+| 動画 | WebM / MKV | タグ、トラック情報 |
+
+## 表示内容
+
+- **サムネイルとファイル情報** — 形式・解像度・ファイルサイズ・フレーム数・再生時間・コーデックなど。サムネイルはクリックで拡大表示を切り替え
+  - アニメーション画像（APNG / アニメーション WebP / GIF）には `▶ アニメーション` バッジとフレーム数を表示（サムネイルはそのまま動きます）
+  - 動画は先頭フレームをサムネイルにします（再生機能はありません）
+- **概要** — モデル、サンプリング設定（Seed / Steps / CFG / Sampler / Scheduler / Size / Denoise）、LoRA、ポジティブ / ネガティブプロンプトを読みやすくまとめたもの。ComfyUI（`prompt`）、A1111 / Forge（`parameters`）、NovelAI などのフラットな JSON に対応
+- **埋め込みメタデータ** — 見つかった項目をそのまま一覧。JSON の項目（ワークフローなど）は 3 通りで表示できます
+  - `ツリー` — 折りたたみ可能なツリー。文字列は**エスケープを解除した状態**（`\n` → 改行、`\"` → `"`）で表示。文字列の中身がさらに JSON の場合は `{ }` ボタンで展開
+  - `テキスト` — プロンプトなど長めの文字列だけを、JSON 内の場所つきで一覧
+  - `生データ` — 整形した JSON
+
+## コピー
+
+- 概要の `全てコピー` で、ファイル情報と概要をまとめてテキストでコピー
+- プロンプト・LoRA・各メタデータ項目には個別の `コピー` ボタン
+- ツリーの各行にマウスを乗せると `⧉` ボタンが現れます。**文字列はデコード済みのテキスト**、オブジェクト / 配列は整形した JSON としてコピーされます
+- 表示されているテキストはマウスで選択して `Ctrl+C` でもコピーできます
+
+## 注意点
+
+- 表示専用です。読み込んだ内容はワークフローに保存されず、ワークフローを開き直すと空に戻ります
+- ノード上にドロップした場合、ComfyUI 本体の「画像からワークフローを読み込む」動作は行われません（ノードの外にドロップすれば従来どおり読み込まれます）
+- 概要は埋め込まれた情報からの推定です。複雑なワークフローでは一部の値が拾えない / 最初のサンプラーの値になることがあります。正確な内容は「埋め込みメタデータ」で確認してください
+- AVIF / HEIF は形式の判別のみで、メタデータの読み取りには対応していません
+
 # 関連
 
 [Claude CodeでComfyUIのカスタムノードを改造してみた - ふぁメモ](https://fa.hatenadiary.jp/entry/20250921/1758380400)
@@ -560,6 +604,7 @@ A custom node for ComfyUI that makes prompt editing easier by allowing phrase sw
 | [Gemma Image Prompt](#gemma-image-prompt-node-experimental) | Analyzes an image or video with Gemma4 / Qwen3-VL and writes a text-to-image prompt |
 | [PlamoTranslate-F](#plamotranslate-f-node) | Local translation with the PLaMo translate model (auto-download); supports live translation while typing |
 | [Node Value Template](#node-value-template-node) | Replaces `%NodeName.widget%` tokens with other nodes' current widget values |
+| [Metadata Viewer-F](#metadata-viewer-f-node) | Drop an image / video to read its embedded metadata (prompt, workflow, …) without running the graph |
 
 ![Example](examples/example-alt01.png)
 
@@ -1052,3 +1097,47 @@ The date-format entry is always available even when there are no other nodes to 
   - `Error (stop the job)` — if any token is unresolvable (node or widget not found, or an unknown modifier), this node raises an error and the job stops; the message lists the offending tokens. The stop happens when this node executes, so nodes that run before it still run.
 - If the frontend JS doesn't load, the node passes the `template` through verbatim (tokens left unresolved).
 
+---
+
+## Metadata Viewer-F Node
+
+- Category: `Prompt Palette-F`
+- Inputs / outputs: none (display-only node)
+
+A viewer for the metadata embedded in images and videos that works **without running the graph**. Drop a file on the node or pick one with the `📂 Load…` button. Everything is parsed in the browser; the file is not uploaded to the server.
+
+### Supported formats
+
+| Kind | Format | What is read |
+|---|---|---|
+| Image | PNG / APNG | `tEXt` / `zTXt` / `iTXt` (`parameters`, `prompt`, `workflow`, …), EXIF |
+| Image | JPEG | EXIF (`UserComment`, …), XMP, comments |
+| Image | WebP | EXIF (ComfyUI's `prompt:` / `workflow:`), XMP, animation info |
+| Image | GIF | Comments, frame count |
+| Video | MP4 / MOV | Container metadata (ComfyUI's `prompt` / `workflow`, VHS's `comment`, …), track info |
+| Video | WebM / MKV | Tags, track info |
+
+### What it shows
+
+- **Thumbnail and file facts** — format, resolution, file size, frame count, duration, codec. Click the thumbnail to toggle a larger view
+  - Animated images (APNG / animated WebP / GIF) get a `▶ Animated` badge with the frame count (the thumbnail itself animates)
+  - A video shows its first frame as the thumbnail (there is no playback)
+- **Summary** — model, sampling settings (seed / steps / CFG / sampler / scheduler / size / denoise), LoRAs and the positive / negative prompts in a readable form. Understands ComfyUI (`prompt`), A1111 / Forge (`parameters`) and flat JSON such as NovelAI's
+- **Embedded metadata** — every entry found, as-is. JSON entries (workflows, …) have three views
+  - `Tree` — a collapsible tree. Strings are shown **unescaped** (`\n` → line break, `\"` → `"`). A string that itself contains JSON gets a `{ }` button to expand it
+  - `Texts` — only the longer strings (prompts, notes), each with its location in the JSON
+  - `Raw` — the formatted JSON
+
+### Copying
+
+- `Copy all` on the summary copies the file facts and the summary as text
+- Prompts, LoRAs and every metadata entry have their own `Copy` button
+- Hovering a tree row reveals a `⧉` button: **strings are copied as decoded text**, objects / arrays as formatted JSON
+- Any text shown can also be selected with the mouse and copied with `Ctrl+C`
+
+### Notes
+
+- Display only: what you load is not saved in the workflow, and the node is empty again after the workflow is reopened
+- A file dropped on the node does not trigger ComfyUI's own "load the workflow from this image" (drop it outside the node for that)
+- The summary is inferred from the embedded data. For complex workflows some values may be missing or come from the first sampler; check "Embedded metadata" for the exact content
+- AVIF / HEIF files are only identified; their metadata is not read

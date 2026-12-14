@@ -18,6 +18,7 @@ from .nodes import (
     GemmaTranslate,
     GemmaImagePrompt,
     PlamoTranslate_F,
+    MetadataViewer_F,
     WEB_DIRECTORY,
 )
 
@@ -32,6 +33,7 @@ NODE_CLASS_MAPPINGS = {
     "GemmaTranslate": GemmaTranslate,
     "GemmaImagePrompt": GemmaImagePrompt,
     "PlamoTranslate_F": PlamoTranslate_F,
+    "MetadataViewer_F": MetadataViewer_F,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -45,6 +47,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "GemmaTranslate": "Gemma Translate",
     "GemmaImagePrompt": "Gemma Image Prompt",
     "PlamoTranslate_F": "PlamoTranslate-F",
+    "MetadataViewer_F": "Metadata Viewer-F",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

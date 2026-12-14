@@ -81,6 +81,15 @@ class TestStaticInitMappings(unittest.TestCase):
         self.assertEqual(ast.literal_eval(node), nodes.NODE_DISPLAY_NAME_MAPPINGS)
 
 
+class TestMetadataViewerF(unittest.TestCase):
+    def test_is_a_pure_viewer(self):
+        # All the work happens in the browser; the node has nothing to wire.
+        cls = nodes.MetadataViewer_F
+        self.assertEqual(cls.INPUT_TYPES(), {"required": {}})
+        self.assertEqual(cls.RETURN_TYPES, ())
+        self.assertEqual(cls.execute(), ())
+
+
 class TestStandaloneImport(unittest.TestCase):
     def test_runs_in_v1_mode(self):
         # The whole point: these tests exercise the V1 (tuple) return path.
@@ -93,7 +102,7 @@ class TestStandaloneImport(unittest.TestCase):
                 "PromptPalette_F", "SimpleMultiConcatText", "GetFirstWord",
                 "GetFirstWordList", "PromptTabs", "PromptTabsTranslate",
                 "NodeValueTemplate", "GemmaTranslate", "GemmaImagePrompt",
-                "PlamoTranslate_F",
+                "PlamoTranslate_F", "MetadataViewer_F",
             },
         )
 
