@@ -2327,6 +2327,34 @@ def _plamo_import_file(module_name, path, numba_stub=False):
     return module
 
 
+def _plamo_patch_cache_kwarg(model_cls):
+    """Make the checkpoint's `prepare_inputs_for_generation` accept the KV cache
+    under either name.
+
+    transformers renamed the generation cache argument from `past_key_values`
+    to `cache` (seen with 5.27; 5.22 still used the old name). The pinned
+    modeling_plamo.py only reads `past_key_values`, so with the new name the
+    cache was silently dropped: every step after the first ran on the last
+    token alone and the output degenerated into one repeated word
+    ("FastFastFast…") until max_new_tokens ran out.
+    """
+    import functools
+
+    original = model_cls.prepare_inputs_for_generation
+    if getattr(original, "_ppf_cache_kwarg", False):
+        return
+
+    @functools.wraps(original)  # generate() validates kwargs against the signature
+    def prepare_inputs_for_generation(self, input_ids, past_key_values=None, **kwargs):
+        cache = kwargs.pop("cache", None)
+        if past_key_values is None:
+            past_key_values = cache
+        return original(self, input_ids, past_key_values=past_key_values, **kwargs)
+
+    prepare_inputs_for_generation._ppf_cache_kwarg = True
+    model_cls.prepare_inputs_for_generation = prepare_inputs_for_generation
+
+
 class _PlamoRuntime:
     """The loaded tokenizer + model, shared by every PlamoTranslate-F node in
     the process. Created lazily by _plamo_get_runtime()."""
@@ -2351,6 +2379,7 @@ class _PlamoRuntime:
         model_mod = _plamo_import_file(
             "ppf_plamo_modeling", os.path.join(model_dir, "modeling_plamo.py")
         )
+        _plamo_patch_cache_kwarg(model_mod.Plamo3ForCausalLM)
 
         self.tokenizer = tok_mod.Plamo3Tokenizer.from_pretrained(model_dir)
         config = model_mod.Plamo3Config.from_pretrained(model_dir)

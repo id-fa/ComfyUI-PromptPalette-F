@@ -1233,6 +1233,29 @@ class TestPlamoTranslateF(unittest.TestCase):
         self.assertEqual(dict(mod.D), {1: 2})
         self.assertIs(sys.modules.get("numba"), before)
 
+    def test_generation_cache_reaches_the_model_under_either_name(self):
+        # transformers 5.27 hands the KV cache to prepare_inputs_for_generation
+        # as `cache`; the checkpoint's code only reads `past_key_values`. When
+        # the cache is dropped the output is one word repeated to max length.
+        class FakeModel:
+            def prepare_inputs_for_generation(self, input_ids, past_key_values=None,
+                                              attention_mask=None, **kwargs):
+                return {"past": past_key_values, "extra": kwargs}
+
+        nodes._plamo_patch_cache_kwarg(FakeModel)
+        nodes._plamo_patch_cache_kwarg(FakeModel)  # second call must not double-wrap
+        m = FakeModel()
+        new = m.prepare_inputs_for_generation([1], cache="C", use_cache=True)
+        self.assertEqual(new["past"], "C")
+        self.assertEqual(new["extra"], {"use_cache": True})
+        old = m.prepare_inputs_for_generation([1], past_key_values="P")
+        self.assertEqual(old["past"], "P")
+        self.assertIsNone(m.prepare_inputs_for_generation([1])["past"])
+        # generate() checks kwargs against this signature, so it must survive.
+        import inspect
+        params = inspect.signature(FakeModel.prepare_inputs_for_generation).parameters
+        self.assertIn("attention_mask", params)
+
     def test_model_dir_completeness_check(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
