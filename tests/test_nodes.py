@@ -82,12 +82,51 @@ class TestStaticInitMappings(unittest.TestCase):
 
 
 class TestMetadataViewerF(unittest.TestCase):
-    def test_is_a_pure_viewer(self):
-        # All the work happens in the browser; the node has nothing to wire.
+    def test_image_slot_is_optional_and_there_are_no_outputs(self):
         cls = nodes.MetadataViewer_F
-        self.assertEqual(cls.INPUT_TYPES(), {"required": {}})
+        types = cls.INPUT_TYPES()
+        self.assertEqual(types["required"], {})
+        self.assertEqual(types["optional"]["image"][0], "IMAGE")
+        # The same hidden inputs core SaveImage asks for.
+        self.assertEqual(types["hidden"], {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"})
         self.assertEqual(cls.RETURN_TYPES, ())
-        self.assertEqual(cls.execute(), ())
+        # Must be an output node, or ComfyUI never runs it (it has no outputs).
+        self.assertTrue(cls.OUTPUT_NODE)
+
+    def test_unwired_run_does_nothing(self):
+        # Dropping a file needs no graph run; an unwired node that is executed
+        # anyway must not touch the disk or replace what the viewer shows.
+        out = nodes.MetadataViewer_F.execute()
+        self.assertEqual(out, {"ui": {"mdv_result": []}, "result": ()})
+
+    def test_metadata_texts_match_save_image(self):
+        import json
+        prompt = {"3": {"class_type": "KSampler", "inputs": {"seed": 7}}}
+        extra = {"workflow": {"nodes": [1, 2]}, "note": "日本語"}
+        texts = nodes.MetadataViewer_F._metadata_texts(prompt, extra)
+        self.assertEqual(list(texts), ["prompt", "workflow", "note"])
+        self.assertEqual(json.loads(texts["prompt"]), prompt)
+        self.assertEqual(json.loads(texts["workflow"]), extra["workflow"])
+        self.assertEqual(json.loads(texts["note"]), "日本語")
+        # API runs carry no extra_pnginfo; a missing prompt adds no key.
+        self.assertEqual(nodes.MetadataViewer_F._metadata_texts(None, None), {})
+
+    def test_written_png_carries_the_text_chunks(self):
+        try:
+            import numpy as np
+            from PIL import Image
+        except ImportError:
+            self.skipTest("numpy / Pillow not installed")
+        import tempfile
+        frame = np.zeros((4, 6, 3), dtype=np.float32)
+        frame[..., 0] = 1.0
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.png")
+            size = nodes.MetadataViewer_F._write_png(path, frame, {"prompt": '{"a": 1}'})
+            self.assertEqual(size, (6, 4))
+            with Image.open(path) as img:
+                self.assertEqual(img.text, {"prompt": '{"a": 1}'})
+                self.assertEqual(img.getpixel((0, 0)), (255, 0, 0))
 
 
 class TestStandaloneImport(unittest.TestCase):

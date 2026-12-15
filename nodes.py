@@ -3018,19 +3018,29 @@ except Exception:
 
 
 class MetadataViewer_F(BaseNodeClass):
-    """Show the metadata embedded in an image / video, without running the graph.
+    """Show the metadata embedded in an image / video.
 
-    A pure viewer: the file is dropped on the node (or picked with its Load
+    Mainly a viewer that needs no graph run: the file is dropped on the node (or picked with its Load
     button) and parsed entirely in the browser by ``web/metadata_reader.js`` /
     ``web/metadata_viewer.js`` — PNG text chunks, EXIF / XMP, MP4 and Matroska
     tags, and a readable summary (prompts, sampler settings, models, LoRAs)
     built from them. Nothing is uploaded and nothing is stored in the workflow.
 
-    The Python class exists only so the node is registered: it has no inputs
-    and no outputs, so ComfyUI never executes it. Do NOT move the parsing
-    here — it would need an upload and a queue run, which is exactly what this
-    node avoids.
+    Do NOT move the parsing here — it would need an upload and a queue run,
+    which is exactly what the drop path avoids.
+
+    Optional ``image`` input (graph execution): an IMAGE tensor carries no
+    metadata, so when the slot is wired the node writes the first image of the
+    batch to ComfyUI's temp directory with the SAME text chunks core SaveImage
+    embeds (``prompt`` + every ``extra_pnginfo`` key such as ``workflow``) and
+    hands the file's location to the frontend through the ``ui`` payload. The
+    frontend fetches that file and shows it through the same reader as a
+    dropped file. With the slot unwired the node still executes (it is an
+    output node) but does nothing.
     """
+
+    _TEMP_PREFIX = "MetadataViewerF_temp"
+    _UI_KEY = "mdv_result"
 
     if V3_AVAILABLE:
         @classmethod
@@ -3039,31 +3049,133 @@ class MetadataViewer_F(BaseNodeClass):
                 node_id="MetadataViewer_F",
                 display_name="Metadata Viewer-F",
                 category="Prompt Palette-F",
-                inputs=[],
+                inputs=[io.Image.Input(
+                    "image", optional=True,
+                    tooltip=(
+                        "Optional. When wired, running the graph shows the "
+                        "metadata ComfyUI's Save Image would embed for this "
+                        "run (prompt, workflow)."
+                    ),
+                )],
                 outputs=[],
+                hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
+                is_output_node=True,
             )
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {}}
+        return {
+            "required": {},
+            "optional": {
+                "image": ("IMAGE", {
+                    "tooltip": (
+                        "Optional. When wired, running the graph shows the "
+                        "metadata ComfyUI's Save Image would embed for this "
+                        "run (prompt, workflow)."
+                    ),
+                }),
+            },
+            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
+        }
 
     RETURN_TYPES = ()
     RETURN_NAMES = ()
     FUNCTION = "execute"
+    OUTPUT_NODE = True
     CATEGORY = "Prompt Palette-F"
     DESCRIPTION = (
         "Drop an image or video on the node to read its embedded metadata "
-        "(prompt, workflow, EXIF, video tags) on the spot. Runs in the "
-        "browser; the graph is not executed."
+        "(prompt, workflow, EXIF, video tags) on the spot, without running "
+        "the graph. Or wire an image: after a run it shows the metadata "
+        "Save Image would embed for that result."
     )
 
+    @staticmethod
+    def _metadata_texts(prompt, extra_pnginfo):
+        """The PNG text chunks core SaveImage writes, as {key: json string}."""
+        texts = {}
+        if prompt is not None:
+            texts["prompt"] = json.dumps(prompt)
+        if isinstance(extra_pnginfo, dict):
+            for key, value in extra_pnginfo.items():
+                texts[str(key)] = json.dumps(value)
+        return texts
+
+    @staticmethod
+    def _metadata_disabled():
+        """True when ComfyUI runs with --disable-metadata (Save Image then
+        embeds nothing, so neither do we)."""
+        try:
+            from comfy.cli_args import args
+            return bool(getattr(args, "disable_metadata", False))
+        except Exception:
+            return False
+
+    @staticmethod
+    def _write_png(path, frame, texts):
+        """Write one [H,W,C] float 0..1 frame as a PNG with the given text
+        chunks. Returns (width, height)."""
+        import numpy as np
+        from PIL import Image
+        from PIL.PngImagePlugin import PngInfo
+
+        if hasattr(frame, "cpu"):
+            frame = frame.cpu().numpy()
+        arr = np.clip(255.0 * np.asarray(frame, dtype=np.float32), 0, 255).astype(np.uint8)
+        if arr.ndim == 3 and arr.shape[2] == 1:
+            arr = arr[:, :, 0]
+        img = Image.fromarray(arr)
+        info = PngInfo()
+        for key, value in texts.items():
+            info.add_text(key, value)
+        # compress_level 1: same trade-off as core PreviewImage (fast, temp file).
+        img.save(path, pnginfo=info, compress_level=1)
+        return img.size
+
     @classmethod
-    def execute(cls):
-        # Never reached in practice (no outputs, not an output node).
+    def execute(cls, image=None, prompt=None, extra_pnginfo=None):
+        results = []
+        count = 0
+        if image is not None:
+            try:
+                count = len(image)
+            except TypeError:
+                count = 0
+        if count > 0:
+            # V3 execution hands hidden inputs over on the class, V1 as kwargs.
+            hidden = getattr(cls, "hidden", None)
+            if hidden is not None:
+                if prompt is None:
+                    prompt = getattr(hidden, "prompt", None)
+                if extra_pnginfo is None:
+                    extra_pnginfo = getattr(hidden, "extra_pnginfo", None)
+
+            disabled = cls._metadata_disabled()
+            texts = {} if disabled else cls._metadata_texts(prompt, extra_pnginfo)
+
+            import folder_paths
+            frame = image[0]
+            height, width = int(frame.shape[0]), int(frame.shape[1])
+            folder, name, counter, subfolder, _ = folder_paths.get_save_image_path(
+                cls._TEMP_PREFIX, folder_paths.get_temp_directory(), width, height
+            )
+            filename = f"{name}_{counter:05}_.png"
+            cls._write_png(os.path.join(folder, filename), frame, texts)
+            results.append({
+                "filename": filename,
+                "subfolder": subfolder,
+                "type": "temp",
+                "batch": count,
+                "metadata_disabled": disabled,
+            })
+
+        # A custom key, NOT "images": that one makes the frontend add its own
+        # image preview to the node.
+        ui = {cls._UI_KEY: results}
         if V3_AVAILABLE:
-            return io.NodeOutput()
+            return io.NodeOutput(ui=ui)
         else:
-            return ()
+            return {"ui": ui, "result": ()}
 
 
 # V3 Extension entrypoint (only if V3 is available)

@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 import {
   readMetadata,
   buildReport,
@@ -16,6 +17,11 @@ import {
 // file is never uploaded: everything is parsed in the browser (see
 // metadata_reader.js).
 //
+// The optional `image` input covers the other case: when it is wired, a graph
+// run makes the backend write a temp PNG carrying what Save Image would embed
+// (prompt, workflow) and report it in the `mdv_result` ui payload; onExecuted
+// fetches that file and shows it through the very same reader.
+//
 // The whole UI is one DOM widget so it works under both the Classic and the
 // Nodes 2.0 renderer. Nothing is saved in the workflow.
 
@@ -28,7 +34,9 @@ const UI_TEXT = {
     load: "📂 開く…",
     clear: "クリア",
     hint: "画像 / 動画をここにドロップ\nまたは「開く…」で選択",
-    hintSub: "PNG · JPEG · WebP · GIF · MP4 · MOV · WebM · MKV\nグラフは実行されず、ファイルはアップロードされません",
+    hintSub: "PNG · JPEG · WebP · GIF · MP4 · MOV · WebM · MKV\nドロップしたファイルはアップロードされず、グラフも実行されません\n\nimage 入力をつなぐと、グラフ実行後にその結果へ\n埋め込まれるメタデータを表示します",
+    fromGraph: "実行結果",
+    metaDisabled: "ComfyUI が --disable-metadata で起動されているため、保存画像にメタデータは埋め込まれません",
     reading: "読み込み中…",
     summary: "概要",
     copy: "コピー",
@@ -63,7 +71,9 @@ const UI_TEXT = {
     load: "📂 Load…",
     clear: "Clear",
     hint: "Drop an image / video here\nor pick one with “Load…”",
-    hintSub: "PNG · JPEG · WebP · GIF · MP4 · MOV · WebM · MKV\nThe graph is not run and the file is not uploaded",
+    hintSub: "PNG · JPEG · WebP · GIF · MP4 · MOV · WebM · MKV\nA dropped file is not uploaded and the graph is not run\n\nWire the image input to see, after a run,\nthe metadata embedded in that result",
+    fromGraph: "Run result",
+    metaDisabled: "ComfyUI was started with --disable-metadata, so saved images carry no metadata",
     reading: "Reading…",
     summary: "Summary",
     copy: "Copy",
@@ -696,20 +706,52 @@ function setupViewer(node) {
     }
   };
 
-  const load = async (file) => {
+  // opts.label replaces the file name in the bar; opts.warnings are shown
+  // above the summary (both used for a graph-run result).
+  const load = async (file, opts) => {
     if (!file) return;
     const token = ++state.token;
     releaseUrl();
-    nameEl.textContent = file.name || "";
-    nameEl.title = file.name || "";
+    const label = (opts && opts.label) || file.name || "";
+    nameEl.textContent = label;
+    nameEl.title = label;
     clearBtn.style.display = "";
     showHint(t("reading"));
     try {
       const meta = await readMetadata(file);
       if (token !== state.token) return;
+      if (opts && opts.warnings) meta.warnings.push(...opts.warnings);
       const report = buildReport(meta);
       state.objectUrl = URL.createObjectURL(file);
       render(file, meta, report);
+    } catch (e) {
+      if (token !== state.token) return;
+      console.error("[MetadataViewer_F]", e);
+      showHint(`${t("failed")}\n${e && e.message ? e.message : e}`, true);
+    }
+  };
+
+  // A graph run finished: fetch the temp PNG the backend wrote and show it.
+  // `info` is one entry of the node's `mdv_result` ui payload.
+  const loadResult = async (info) => {
+    if (!info || !info.filename) return;
+    const token = ++state.token;
+    try {
+      const query = new URLSearchParams({
+        filename: info.filename,
+        subfolder: info.subfolder || "",
+        type: info.type || "temp",
+      });
+      const response = await api.fetchApi(`/view?${query}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      if (token !== state.token) return; // something newer was loaded meanwhile
+      const file = new File([blob], info.filename, { type: blob.type || "image/png" });
+      const batch = Number(info.batch) > 1 ? ` [1/${info.batch}]` : "";
+      await load(file, {
+        label: `⚡ ${t("fromGraph")}${batch} · ${info.filename}`,
+        warnings: info.metadata_disabled ? [t("metaDisabled")] : null,
+      });
     } catch (e) {
       if (token !== state.token) return;
       console.error("[MetadataViewer_F]", e);
@@ -790,6 +832,7 @@ function setupViewer(node) {
 
   node._mdv = {
     load,
+    loadResult,
     loadFromDataTransfer,
     clear,
     cleanup() {
@@ -875,6 +918,20 @@ app.registerExtension({
       if (!this._mdv || !dragHasFile(e?.dataTransfer)) return false;
       this._mdv.loadFromDataTransfer(e.dataTransfer);
       return true;
+    };
+
+    // Graph run with the image input wired (an unwired run reports nothing).
+    const onExecuted = nodeType.prototype.onExecuted;
+    nodeType.prototype.onExecuted = function (message) {
+      const result = onExecuted?.apply(this, arguments);
+      try {
+        const list = message?.mdv_result;
+        const info = Array.isArray(list) ? list[0] : null;
+        if (info) this._mdv?.loadResult?.(info);
+      } catch (e) {
+        console.error("[MetadataViewer_F] onExecuted failed:", e);
+      }
+      return result;
     };
 
     const onRemoved = nodeType.prototype.onRemoved;

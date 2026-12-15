@@ -14,7 +14,7 @@
 | [Gemma Image Prompt](#gemma-image-prompt実験的ノード) | 画像や動画を Gemma4 / Qwen3-VL で解析し、画像生成用プロンプトを作成 |
 | [PlamoTranslate-F](#plamotranslate-f) | PLaMo3 翻訳モデルをローカル実行。入力中のリアルタイム翻訳にも対応 |
 | [Node Value Template](#node-value-template) | 他ノードのプロパティ値をテンプレート出力 |
-| [Metadata Viewer-F](#metadata-viewer-f) | 画像・動画をドロップするだけで、グラフを実行せずに埋め込みメタデータ（プロンプト・ワークフロー等）を表示 |
+| [Metadata Viewer-F](#metadata-viewer-f) | 画像・動画をドロップするだけで、グラフを実行せずに埋め込みメタデータ（プロンプト・ワークフロー等）を表示。`image` 入力をつなげば実行結果のメタデータも確認可能 |
 
 [English](#comfyui-promptpalette-f-1)
 
@@ -532,9 +532,20 @@ Smarty のように、トークンの値へ修飾子を適用できます。`|` 
 # Metadata Viewer-F
 
 - カテゴリ: `Prompt Palette-F`
-- 入力・出力: なし（表示専用ノード）
+- 入力: `image`（IMAGE・任意） / 出力: なし（表示専用ノード）
 
 画像や動画に埋め込まれたメタデータを、**グラフを実行せずに**その場で確認するためのビューアです。ノードにファイルをドラッグ＆ドロップするか、`📂 開く…` ボタンで選択します。解析はすべてブラウザ内で行われ、ファイルはサーバーにアップロードされません。
+
+## グラフ実行結果のメタデータを確認する（`image` 入力）
+
+🆕 `image` 入力に画像をつないでグラフを実行すると、**その実行で保存画像に埋め込まれるメタデータ**（`prompt`・`workflow` など）がノードに表示されます。保存した PNG をドロップし直さなくても、最終結果のメタデータをその場で確認できます。
+
+- 表示されるのは、ComfyUI 標準の `Save Image` が埋め込むのと同じ内容です（実行時の `prompt` と、`workflow` などの `extra_pnginfo`）。Node Value Template などが実行時に書き換えた後の値が入ります
+- 画像テンソル自体はメタデータを持たないため、**他のカスタム保存ノードが独自に書き込む情報**（A1111 形式の `parameters` など）は表示されません。それを確認したい場合は、保存されたファイルをドロップしてください
+- バッチの場合は 1 枚目をサムネイルにします（メタデータは全枚共通です）。ファイル名欄に `⚡ 実行結果 [1/4]` のように表示されます
+- 確認用の PNG は ComfyUI の一時フォルダ（`temp`）に書き出されます。出力フォルダには何も保存しません
+- ComfyUI を `--disable-metadata` で起動している場合は、`Save Image` と同じく何も埋め込まれず、その旨を表示します
+- `image` をつながない場合、このノードは実行されても何もしません（ドロップで表示した内容もそのまま残ります）
 
 ## 対応形式
 
@@ -604,7 +615,7 @@ A custom node for ComfyUI that makes prompt editing easier by allowing phrase sw
 | [Gemma Image Prompt](#gemma-image-prompt-node-experimental) | Analyzes an image or video with Gemma4 / Qwen3-VL and writes a text-to-image prompt |
 | [PlamoTranslate-F](#plamotranslate-f-node) | Local translation with the PLaMo translate model (auto-download); supports live translation while typing |
 | [Node Value Template](#node-value-template-node) | Replaces `%NodeName.widget%` tokens with other nodes' current widget values |
-| [Metadata Viewer-F](#metadata-viewer-f-node) | Drop an image / video to read its embedded metadata (prompt, workflow, …) without running the graph |
+| [Metadata Viewer-F](#metadata-viewer-f-node) | Drop an image / video to read its embedded metadata (prompt, workflow, …) without running the graph; wire `image` to check a run's result too |
 
 ![Example](examples/example-alt01.png)
 
@@ -1102,9 +1113,20 @@ The date-format entry is always available even when there are no other nodes to 
 ## Metadata Viewer-F Node
 
 - Category: `Prompt Palette-F`
-- Inputs / outputs: none (display-only node)
+- Input: `image` (IMAGE, optional) / outputs: none (display-only node)
 
 A viewer for the metadata embedded in images and videos that works **without running the graph**. Drop a file on the node or pick one with the `📂 Load…` button. Everything is parsed in the browser; the file is not uploaded to the server.
+
+### Checking the metadata of a run's result (`image` input)
+
+🆕 Wire an image into `image` and run the graph: the node shows **the metadata that run embeds in a saved image** (`prompt`, `workflow`, …), so you can check the final result without dropping the saved PNG back in.
+
+- It shows exactly what ComfyUI's own `Save Image` embeds: the run's `prompt` plus `extra_pnginfo` (`workflow`, …) — i.e. the values after Node Value Template and the like have rewritten them at queue time
+- An image tensor carries no metadata, so **anything a third-party save node writes on its own** (an A1111-style `parameters` text, …) is not shown. Drop the saved file on the node for that
+- For a batch the first image is the thumbnail (the metadata is the same for all); the name field reads `⚡ Run result [1/4]`
+- The PNG used for this is written to ComfyUI's `temp` folder; nothing is saved to the output folder
+- If ComfyUI runs with `--disable-metadata`, nothing is embedded (same as `Save Image`) and the node says so
+- With `image` unwired, the node does nothing when the graph runs (whatever a drop is showing stays)
 
 ### Supported formats
 
