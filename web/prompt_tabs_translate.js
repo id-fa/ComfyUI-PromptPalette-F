@@ -69,8 +69,23 @@ app.registerExtension({
     const onConfigure = nodeType.prototype.onConfigure;
     nodeType.prototype.onConfigure = function () {
       const result = onConfigure?.apply(this, arguments);
-      this._promptTabsTranslate?.reload();
+      this._promptTabsTranslate?.reload(true);
       return result;
+    };
+
+    // Saving a workflow reads `widget.value` directly (it does NOT call
+    // `serializeValue`), so flush the editor into `tabs_data` first. Without
+    // this, text typed under Nodes 2.0 — where the live <textarea> is not the
+    // element our "input" listener is on — was saved in `text` but not in the
+    // active tab, and was wiped when the workflow was opened again.
+    const serialize = nodeType.prototype.serialize;
+    nodeType.prototype.serialize = function () {
+      try {
+        this._promptTabsTranslate?.flush?.();
+      } catch (e) {
+        /* ignore */
+      }
+      return serialize.apply(this, arguments);
     };
 
     // Tear down per-node observers/listeners on removal so deleting a node — or
@@ -104,8 +119,12 @@ function setupPromptTabsTranslate(node) {
   // store = { tabs: [{ name, source, translated }], active: index }
   let store = { tabs: [{ name: "Tab 1", source: "", translated: "" }], active: 0 };
 
+  // The last JSON we wrote into `tabs_data` (see flush()).
+  let lastPersisted = null;
+
   function persist() {
-    dataWidget.value = JSON.stringify(store);
+    lastPersisted = JSON.stringify(store);
+    dataWidget.value = lastPersisted;
   }
 
   function saveEditorsIntoActive() {
@@ -115,6 +134,16 @@ function setupPromptTabsTranslate(node) {
       tab.translated = transWidget.value ?? "";
     }
     persist();
+  }
+
+  // Editor → store, for serialize/queue time. Skipped while `tabs_data` holds a
+  // value we did not write (a workflow being loaded, before reload() has read
+  // it) — flushing then would overwrite the loaded tabs with the old store.
+  function flush() {
+    if (dataWidget.value !== lastPersisted) {
+      return;
+    }
+    saveEditorsIntoActive();
   }
 
   function loadActiveIntoEditors() {
@@ -226,7 +255,7 @@ function setupPromptTabsTranslate(node) {
     }
   }
 
-  function reload() {
+  function reload(fromConfigure) {
     let parsed = null;
     try {
       if (dataWidget.value) {
@@ -247,6 +276,19 @@ function setupPromptTabsTranslate(node) {
       ],
       active: 0,
     };
+    // On workflow load the saved editor widgets are what the user last saw,
+    // i.e. the truth for the active tab. Adopt them when they disagree with
+    // `tabs_data` — this also recovers workflows saved before serialize flushed
+    // (active tab stored empty while the widgets still held its content).
+    if (fromConfigure && parsed) {
+      const tab = store.tabs[store.active];
+      if (tab && typeof sourceWidget.value === "string") {
+        tab.source = sourceWidget.value;
+      }
+      if (tab && typeof transWidget.value === "string") {
+        tab.translated = transWidget.value;
+      }
+    }
     loadActiveIntoEditors();
     persist();
     render();
@@ -630,11 +672,11 @@ function setupPromptTabsTranslate(node) {
 
   // Belt-and-suspenders: also flush at serialize/queue time.
   dataWidget.serializeValue = () => {
-    saveEditorsIntoActive();
+    flush();
     return dataWidget.value;
   };
 
-  node._promptTabsTranslate = { reload, cleanup };
+  node._promptTabsTranslate = { reload, cleanup, flush };
   reload();
 
   // Size the editors once the Vue-rendered DOM exists (mount can land a little
