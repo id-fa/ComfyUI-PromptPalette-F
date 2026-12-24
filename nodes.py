@@ -2462,6 +2462,83 @@ def _plamo_lock():
     return _PLAMO_LOCK
 
 
+# Packages whose metadata transformers reads while importing / loading. A
+# leftover `<name>-<version>.dist-info` folder WITHOUT a METADATA file (what an
+# interrupted pip upgrade leaves behind) can be found before the real one, and
+# the package then reports "no version": transformers raises
+# "Unable to compare versions for numpy>=1.17: need=1.17 found=None", or decides
+# "PyTorch was not found" although torch imports fine.
+_PLAMO_METADATA_PACKAGES = (
+    "numpy", "torch", "transformers", "tokenizers", "safetensors",
+    "huggingface_hub", "packaging", "regex", "pyyaml", "requests", "tqdm",
+    "filelock",
+)
+
+
+def _plamo_broken_dist_info(packages=_PLAMO_METADATA_PACKAGES, search_paths=None):
+    """Paths of `*.dist-info` folders of ``packages`` that have no METADATA
+    file. Never raises; returns [] when nothing is wrong."""
+    import sys
+    wanted = {p.lower().replace("-", "_") for p in packages}
+    found = []
+    seen = set()
+    for base in (sys.path if search_paths is None else search_paths):
+        try:
+            if not base or not os.path.isdir(base):
+                continue
+            real = os.path.normcase(os.path.realpath(base))
+            if real in seen:
+                continue
+            seen.add(real)
+            for entry in os.listdir(base):
+                if not entry.lower().endswith(".dist-info"):
+                    continue
+                name = entry.split("-", 1)[0].lower().replace(".", "_")
+                if name not in wanted:
+                    continue
+                path = os.path.join(base, entry)
+                if os.path.isdir(path) and not os.path.isfile(os.path.join(path, "METADATA")):
+                    found.append(path)
+        except Exception:
+            continue
+    return found
+
+
+def _plamo_env_hint(exc=None):
+    """Bilingual "likely cause" text for a broken Python environment, or ""
+    when nothing points that way. Leads with a newline so it can be appended."""
+    broken = _plamo_broken_dist_info()
+    msg = str(exc).lower() if exc is not None else ""
+    version_check = "unable to compare versions" in msg or "found=none" in msg
+    if not broken and not version_check:
+        return ""
+    lines = [
+        "",
+        "原因の可能性 / likely cause: Python パッケージのメタデータが壊れています"
+        "(pip の入れ替えが途中で失敗した残骸)。パッケージ本体が壊れているとは限りません / "
+        "broken package metadata left behind by an interrupted pip install - the "
+        "package itself may be fine.",
+    ]
+    if broken:
+        lines.append(
+            "次のフォルダーには METADATA がありません。削除してから ComfyUI を再起動してください / "
+            "these folders have no METADATA file; delete them, then restart ComfyUI:"
+        )
+        lines.extend(f"  {p}" for p in broken)
+        lines.append(
+            "直らない場合 / if that does not help: "
+            "`python -m pip install --force-reinstall --no-deps <package>==<version>`"
+        )
+    else:
+        lines.append(
+            "エラーに出ているパッケージを入れ直してください / reinstall the package named "
+            "in the error: `python -m pip install --force-reinstall --no-deps "
+            "<package>==<version>` (ComfyUI の Python で / with ComfyUI's Python), "
+            "then restart ComfyUI."
+        )
+    return "\n".join(lines)
+
+
 def _plamo_get_runtime(device_choice="auto"):
     """Return the shared runtime, loading the model on first use (or after an
     unload / device change). Asks ComfyUI to free VRAM for it first."""
@@ -2478,7 +2555,16 @@ def _plamo_get_runtime(device_choice="auto"):
     except ImportError as e:
         raise RuntimeError(
             f"[PlamoTranslate-F] 必要なライブラリがありません / missing library: {e}\n"
-            f"{_PLAMO_INSTALL_HINT}"
+            f"{_PLAMO_INSTALL_HINT}{_plamo_env_hint(e)}"
+        ) from e
+    except Exception as e:
+        # Not an ImportError: the library is there but refuses to start —
+        # typically transformers' dependency check reading a broken
+        # `*.dist-info` folder ("need=1.17 found=None").
+        raise RuntimeError(
+            "[PlamoTranslate-F] ライブラリの読み込みに失敗しました / failed to import "
+            f"a required library.{_plamo_env_hint(e)}\n"
+            f"元のエラー / original error: {type(e).__name__}: {e}"
         ) from e
     model_dir = _plamo_ensure_model()
     if str(device_choice).lower() != "cpu":
@@ -2499,6 +2585,8 @@ def _plamo_get_runtime(device_choice="auto"):
                 "他のモデルをアンロードしてください / out of VRAM - set `device` to "
                 "`cpu` or unload other models."
             )
+        else:
+            hint = _plamo_env_hint(e)
         raise RuntimeError(
             "[PlamoTranslate-F] モデルの読み込みに失敗しました / failed to load the "
             f"model ({model_dir}).{hint}\n元のエラー / original error: "

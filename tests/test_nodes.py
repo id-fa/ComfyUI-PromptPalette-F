@@ -1235,6 +1235,70 @@ class TestPlamoTranslateF(unittest.TestCase):
         self.assertIn("VRAM", str(cm.exception))
         self.assertIn("`cpu`", str(cm.exception))
 
+    def test_broken_dist_info_is_found(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "numpy-2.3.2.dist-info"))          # broken
+            good = os.path.join(tmp, "numpy-2.5.5.dist-info")
+            os.mkdir(good)
+            with open(os.path.join(good, "METADATA"), "w") as f:
+                f.write("Name: numpy\n")
+            os.mkdir(os.path.join(tmp, "unrelated-1.0.dist-info"))        # not ours
+            found = nodes._plamo_broken_dist_info(search_paths=[tmp, tmp, "", "no-such-dir"])
+        self.assertEqual([os.path.basename(p) for p in found], ["numpy-2.3.2.dist-info"])
+
+    def test_env_hint_for_version_check_error(self):
+        orig = nodes._plamo_broken_dist_info
+        try:
+            nodes._plamo_broken_dist_info = lambda *a, **k: ["X/numpy-2.3.2.dist-info"]
+            hint = nodes._plamo_env_hint(ValueError(
+                "Unable to compare versions for numpy>=1.17: need=1.17 found=None."))
+            self.assertIn("METADATA", hint)
+            self.assertIn("X/numpy-2.3.2.dist-info", hint)
+            nodes._plamo_broken_dist_info = lambda *a, **k: []
+            # Version-check error without a folder we can name: generic advice.
+            self.assertIn("--force-reinstall", nodes._plamo_env_hint(
+                ValueError("Unable to compare versions for numpy>=1.17")))
+            # An unrelated error in a healthy environment: no hint.
+            self.assertEqual(nodes._plamo_env_hint(ValueError("kaboom")), "")
+        finally:
+            nodes._plamo_broken_dist_info = orig
+
+    def test_import_failure_is_explained(self):
+        # transformers refusing to import with a non-ImportError must come out
+        # as our bilingual error, not as a bare ValueError.
+        orig_get, orig_scan = nodes._plamo_get_runtime, nodes._plamo_broken_dist_info
+        orig_rt = nodes._PLAMO_RUNTIME
+        saved = sys.modules.get("transformers", None)
+        had = "transformers" in sys.modules
+
+        class _Boom:
+            def find_spec(self, name, path=None, target=None):
+                if name == "transformers":
+                    raise ValueError(
+                        "Unable to compare versions for numpy>=1.17: need=1.17 found=None.")
+                return None
+
+        finder = _Boom()
+        try:
+            nodes._plamo_get_runtime = self._orig_get
+            nodes._PLAMO_RUNTIME = None
+            nodes._plamo_broken_dist_info = lambda *a, **k: ["X/numpy-2.3.2.dist-info"]
+            sys.modules.pop("transformers", None)
+            sys.meta_path.insert(0, finder)
+            with self.assertRaises(RuntimeError) as cm:
+                nodes._plamo_get_runtime("cpu")
+        finally:
+            sys.meta_path.remove(finder)
+            if had:
+                sys.modules["transformers"] = saved
+            nodes._plamo_get_runtime, nodes._plamo_broken_dist_info = orig_get, orig_scan
+            nodes._PLAMO_RUNTIME = orig_rt
+        text = str(cm.exception)
+        self.assertIn("[PlamoTranslate-F]", text)
+        self.assertIn("X/numpy-2.3.2.dist-info", text)
+        self.assertIn("found=None", text)
+
     def test_lru_evicts_oldest(self):
         lru = nodes._PlamoLRU(2)
         lru.put("a", 1)
