@@ -126,9 +126,10 @@ Nodes 2.0モードでは編集モード時の設定行に省略表示されま�
 | 入力 | 型 | 説明 |
 | --- | --- | --- |
 | `text1`〜`text5` | STRING | 連結するテキスト（すべて接続専用のスロット。未接続・空・None の入力は自動的に除外されるので `a,,b` のような区切り文字の連続が発生しません） |
-| `separator` | STRING | 連結時の区切り文字（デフォルト：`""`＝空文字） |
+| `separator` | STRING | 連結時の区切り文字（デフォルト：`""`＝空文字）。`\n`（改行）・`\t`（タブ）・`\r`（復帰）と書くとその文字として解釈されます |
 | `separator_newline` | BOOLEAN | ONで区切り文字の後に改行を追加。`separator=""` のときでも機能し、その場合は改行のみで行ごとに連結されます（デフォルトOFF） |
 | `add_newline` | BOOLEAN | ONで出力末尾に改行を追加。有効な入力が1つもないときはスキップされます（デフォルトOFF） |
+| `unescape_inputs` | BOOLEAN | ONで `text1`〜`text5` の中の `\n`・`\t`・`\r` も改行・タブ・復帰として解釈します。Windowsのパスや正規表現など、バックスラッシュをそのまま使うテキストではOFFのままにしてください（デフォルトOFF） |
 
 出力:
 
@@ -747,9 +748,10 @@ Inputs:
 | Input | Type | Description |
 | --- | --- | --- |
 | `text1`–`text5` | STRING | Texts to join (all wire-only slots. Unconnected / empty / None inputs are automatically filtered out, so you never get runs of separators like `a,,b`) |
-| `separator` | STRING | Separator used when joining (default: `""`, empty string) |
+| `separator` | STRING | Separator used when joining (default: `""`, empty string). `\n` (newline), `\t` (tab) and `\r` (carriage return) typed here are read as that character |
 | `separator_newline` | BOOLEAN | When ON, append a newline after the separator. Works even when `separator=""`, in which case inputs are joined line-by-line with just a newline (default OFF) |
 | `add_newline` | BOOLEAN | When ON, append a newline at the end of the output. Skipped when there are no valid inputs (default OFF) |
+| `unescape_inputs` | BOOLEAN | When ON, `\n`, `\t` and `\r` inside `text1`–`text5` are also read as newline / tab / carriage return. Leave it OFF for text that uses real backslashes, such as Windows paths or regular expressions (default OFF) |
 
 Output:
 

@@ -277,6 +277,7 @@ class SimpleMultiConcatText(BaseNodeClass):
                     io.String.Input("separator", default=""),
                     io.Boolean.Input("separator_newline", default=False),
                     io.Boolean.Input("add_newline", default=False),
+                    io.Boolean.Input("unescape_inputs", default=False, optional=True),
                 ],
                 outputs=[
                     io.String.Output(display_name="text"),
@@ -295,7 +296,7 @@ class SimpleMultiConcatText(BaseNodeClass):
                 "text5": ("STRING", {"forceInput": True}),
                 "separator": ("STRING", {
                     "default": "",
-                    "tooltip": "Separator inserted between non-empty inputs (default: empty string).",
+                    "tooltip": "Separator inserted between non-empty inputs (default: empty string). \\n / \\t / \\r are read as newline / tab / carriage return.",
                 }),
                 "separator_newline": ("BOOLEAN", {
                     "default": False,
@@ -305,6 +306,10 @@ class SimpleMultiConcatText(BaseNodeClass):
                     "default": False,
                     "tooltip": "Append a newline at the end of the output. Skipped when there are no non-empty inputs.",
                 }),
+                "unescape_inputs": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Also read \\n / \\t / \\r inside text1-text5 as newline / tab / carriage return. Leave OFF for text that holds real backslashes (Windows paths, regex).",
+                }),
             },
         }
 
@@ -313,15 +318,30 @@ class SimpleMultiConcatText(BaseNodeClass):
     FUNCTION = "execute"
     CATEGORY = "Prompt Palette-F"
 
+    @staticmethod
+    def _unescape(s):
+        """Turn the typed sequences \\n / \\r / \\t into the real characters."""
+        return s.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
+
     @classmethod
     def execute(cls, text1="", text2="", text3="", text4="", text5="",
-                separator="", separator_newline=False, add_newline=False):
+                separator="", separator_newline=False, add_newline=False,
+                unescape_inputs=False):
         raw_inputs = [text1, text2, text3, text4, text5]
         # Coerce non-string / None to "" so unconnected slots don't break us.
         valid_inputs = [t for t in raw_inputs if isinstance(t, str) and t != ""]
 
         if not isinstance(separator, str):
             separator = ""
+
+        # Expand escape sequences so the single-line separator widget can hold
+        # a newline / tab / CR by typing \n / \t / \r (same as GetFirstWord's
+        # literal stop_word). The wired text inputs are converted only when
+        # unescape_inputs is ON: they may legitimately contain backslashes
+        # (Windows paths, regex, LaTeX).
+        separator = cls._unescape(separator)
+        if unescape_inputs:
+            valid_inputs = [cls._unescape(t) for t in valid_inputs]
 
         # separator_newline appends a newline to the separator. When separator
         # is empty AND separator_newline is on, the effective separator becomes

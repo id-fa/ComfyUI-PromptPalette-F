@@ -898,6 +898,30 @@ class TestSimpleMultiConcatText(unittest.TestCase):
             text1="a", text2="b", separator="", separator_newline=True)
         self.assertEqual(out, "a\nb")
 
+    def test_separator_escape_sequences_expanded(self):
+        (out,) = SimpleMultiConcatText.execute(
+            text1="a", text2="b", text3="c", separator="\\n")
+        self.assertEqual(out, "a\nb\nc")
+        (out,) = SimpleMultiConcatText.execute(
+            text1="a", text2="b", separator=",\\t")
+        self.assertEqual(out, "a,\tb")
+        (out,) = SimpleMultiConcatText.execute(
+            text1="a", text2="b", separator="\\r\\n")
+        self.assertEqual(out, "a\r\nb")
+
+    def test_escape_sequences_in_inputs_left_alone(self):
+        (out,) = SimpleMultiConcatText.execute(
+            text1="C:\\new\\temp", text2="b", separator="\\n")
+        self.assertEqual(out, "C:\\new\\temp\nb")
+
+    def test_unescape_inputs(self):
+        (out,) = SimpleMultiConcatText.execute(
+            text1="a\\nb", text2="c\\td", separator=", ", unescape_inputs=True)
+        self.assertEqual(out, "a\nb, c\td")
+        # OFF by default
+        (out,) = SimpleMultiConcatText.execute(text1="a\\nb", text2="c")
+        self.assertEqual(out, "a\\nbc")
+
     def test_add_newline_skipped_when_no_inputs(self):
         (out,) = SimpleMultiConcatText.execute(add_newline=True)
         self.assertEqual(out, "")
