@@ -24,6 +24,7 @@ from nodes import (  # noqa: E402
     PromptPalette_F,
     SimpleMultiConcatText,
     SimpleKeyValueJson,
+    SimpleCastNumbersToString,
     GetFirstWord,
     GetFirstWordList,
     PromptTabs,
@@ -140,6 +141,7 @@ class TestStandaloneImport(unittest.TestCase):
             set(nodes.NODE_CLASS_MAPPINGS),
             {
                 "PromptPalette_F", "SimpleMultiConcatText", "SimpleKeyValueJson", "GetFirstWord",
+                "SimpleCastNumbersToString",
                 "GetFirstWordList", "PromptTabs", "PromptTabsTranslate",
                 "NodeValueTemplate", "GemmaTranslate", "GemmaImagePrompt",
                 "PlamoTranslate_F", "MetadataViewer_F",
@@ -984,6 +986,67 @@ class TestSimpleKeyValueJson(unittest.TestCase):
         self.assertEqual(names[-2:], ["skip_empty_values", "pretty"])
         # Text fields, not wire-only slots: a value can be typed or wired.
         self.assertNotIn("forceInput", spec["optional"]["value1"][1])
+
+
+class TestSimpleCastNumbersToString(unittest.TestCase):
+    def test_numbers_are_joined_with_the_separator(self):
+        (out,) = SimpleCastNumbersToString.execute(number1=1024, number2=768, separator="x")
+        self.assertEqual(out, "1024x768")
+        (out,) = SimpleCastNumbersToString.execute(number1=16, number2=9, separator=":")
+        self.assertEqual(out, "16:9")
+        (out,) = SimpleCastNumbersToString.execute(number1=1, number2=2, number3=3, number4=4)
+        self.assertEqual(out, "1,2,3,4")
+
+    def test_single_number_and_nothing_wired(self):
+        (out,) = SimpleCastNumbersToString.execute(number3=42, separator="x")
+        self.assertEqual(out, "42")
+        (out,) = SimpleCastNumbersToString.execute()
+        self.assertEqual(out, "")
+
+    def test_unconnected_slots_are_skipped(self):
+        (out,) = SimpleCastNumbersToString.execute(number1=1, number2=None, number4=0, separator=",")
+        self.assertEqual(out, "1,0")
+
+    def test_floats_drop_trailing_zeros(self):
+        (out,) = SimpleCastNumbersToString.execute(
+            number1=1.5, number2=2.0, number3=0.1 + 0.2, number4=-0.0, separator=":")
+        self.assertEqual(out, "1.5:2:0.3:0")
+
+    def test_max_decimals(self):
+        (out,) = SimpleCastNumbersToString.execute(number1=3.14159, number2=7, max_decimals=2)
+        self.assertEqual(out, "3.14,7")
+        (out,) = SimpleCastNumbersToString.execute(number1=2.6, max_decimals=0)
+        self.assertEqual(out, "3")
+        # A tiny negative must not come out as "-0".
+        (out,) = SimpleCastNumbersToString.execute(number1=-0.001, max_decimals=2)
+        self.assertEqual(out, "0")
+
+    def test_large_and_odd_values(self):
+        fmt = SimpleCastNumbersToString.format_number
+        self.assertEqual(fmt(2 ** 70), str(2 ** 70))
+        self.assertEqual(fmt(1e20), "100000000000000000000")
+        self.assertEqual(fmt(True), "1")
+        self.assertEqual(fmt(" 12 "), "12")
+        self.assertEqual(fmt("1.50"), "1.5")
+        self.assertIsNone(fmt("abc"))
+        self.assertIsNone(fmt(object()))
+        self.assertEqual(fmt(float("nan")), "nan")
+
+    def test_separator_escapes(self):
+        (out,) = SimpleCastNumbersToString.execute(number1=1, number2=2, separator="\\n")
+        self.assertEqual(out, "1\n2")
+        (out,) = SimpleCastNumbersToString.execute(number1=1, number2=2, separator="")
+        self.assertEqual(out, "12")
+
+    def test_number_inputs_are_wire_only_union_slots(self):
+        spec = SimpleCastNumbersToString.INPUT_TYPES()
+        names = list(spec["optional"])
+        self.assertEqual(names, ["number1", "number2", "number3", "number4",
+                                 "separator", "max_decimals"])
+        for i in range(1, 5):
+            io_type, opts = spec["optional"][f"number{i}"]
+            self.assertEqual(io_type, "INT,FLOAT")
+            self.assertTrue(opts["forceInput"])
 
 
 class TestGetFirstWord(unittest.TestCase):

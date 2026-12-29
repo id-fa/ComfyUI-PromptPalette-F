@@ -451,6 +451,128 @@ class SimpleKeyValueJson(BaseNodeClass):
             return (result,)
 
 
+class SimpleCastNumbersToString(BaseNodeClass):
+    """Join up to 4 numbers (INT / FLOAT) into one string. UI-less utility.
+
+    1024, 768 with "x" -> "1024x768"; 16, 9 with ":" -> "16:9".
+    A single wired number is fine: it is just converted to text.
+    """
+
+    # Number of number slots. New slots would have to be appended AFTER the
+    # option inputs to keep saved widgets_values index-stable.
+    NUMBER_COUNT = 4
+
+    if V3_AVAILABLE:
+        @classmethod
+        def define_schema(cls):
+            inputs = []
+            for i in range(1, cls.NUMBER_COUNT + 1):
+                # Union slot "INT,FLOAT" so either number type can be wired.
+                # MultiType is a newer comfy_api addition - fall back to FLOAT.
+                try:
+                    inputs.append(io.MultiType.Input(
+                        f"number{i}", types=[io.Int, io.Float], optional=True,
+                    ))
+                except Exception:
+                    inputs.append(io.Float.Input(f"number{i}", optional=True, force_input=True))
+            inputs.append(io.String.Input("separator", default=",", optional=True))
+            inputs.append(io.Int.Input("max_decimals", default=6, min=0, max=15, optional=True))
+            return io.Schema(
+                node_id="SimpleCastNumbersToString",
+                display_name="Simple Cast Numbers to String",
+                category="Prompt Palette-F",
+                inputs=inputs,
+                outputs=[
+                    io.String.Output(display_name="text"),
+                ],
+            )
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        optional = {}
+        for i in range(1, cls.NUMBER_COUNT + 1):
+            optional[f"number{i}"] = ("INT,FLOAT", {
+                "forceInput": True,
+                "tooltip": "A number to join (INT or FLOAT). Unconnected slots are skipped.",
+            })
+        optional["separator"] = ("STRING", {
+            "default": ",",
+            "tooltip": "Text placed between the numbers, e.g. , or x or : (default: ,). \\n / \\t / \\r are read as newline / tab / carriage return.",
+        })
+        optional["max_decimals"] = ("INT", {
+            "default": 6,
+            "min": 0,
+            "max": 15,
+            "tooltip": "FLOAT values are rounded to at most this many decimal places and trailing zeros are dropped (1.50 -> 1.5, 2.0 -> 2). INT values are never changed.",
+        })
+        return {"required": {}, "optional": optional}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("text",)
+    FUNCTION = "execute"
+    CATEGORY = "Prompt Palette-F"
+
+    @staticmethod
+    def format_number(value, max_decimals=6):
+        """Number -> text, or None when the value is not a number (slot skipped)."""
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return str(int(value))
+        if isinstance(value, int):
+            return str(value)
+        if isinstance(value, str):
+            # A numeric string arriving through a loosely typed link.
+            s = value.strip()
+            if s == "":
+                return None
+            try:
+                value = int(s)
+                return str(value)
+            except ValueError:
+                pass
+            try:
+                value = float(s)
+            except ValueError:
+                return None
+        if not isinstance(value, float):
+            # numpy scalars, 0-dim tensors and the like.
+            try:
+                value = float(value)
+            except Exception:
+                return None
+        if value != value or value in (float("inf"), float("-inf")):
+            return str(value)  # nan / inf / -inf
+        try:
+            digits = max(0, min(15, int(max_decimals)))
+        except Exception:
+            digits = 6
+        text = f"{value:.{digits}f}"
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        if text in ("-0", ""):
+            text = "0"
+        return text
+
+    @classmethod
+    def execute(cls, separator=",", max_decimals=6, **kwargs):
+        if not isinstance(separator, str):
+            separator = ","
+        separator = separator.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
+
+        parts = []
+        for i in range(1, cls.NUMBER_COUNT + 1):
+            text = cls.format_number(kwargs.get(f"number{i}"), max_decimals)
+            if text is not None:
+                parts.append(text)
+        result = separator.join(parts)
+
+        if V3_AVAILABLE:
+            return io.NodeOutput(result)
+        else:
+            return (result,)
+
+
 class GetFirstWord(BaseNodeClass):
     """Return the portion of text before the first occurrence of stop_word. UI-less utility."""
 
@@ -3387,7 +3509,7 @@ if V3_AVAILABLE:
             return os.path.join(os.path.dirname(os.path.realpath(__file__)), "web")
 
         async def get_node_list(self):
-            return [PromptPalette_F, SimpleMultiConcatText, SimpleKeyValueJson, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F, MetadataViewer_F]
+            return [PromptPalette_F, SimpleMultiConcatText, SimpleKeyValueJson, SimpleCastNumbersToString, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F, MetadataViewer_F]
 
     async def comfy_entrypoint():
         return PromptPaletteExtension()
@@ -3398,6 +3520,7 @@ NODE_CLASS_MAPPINGS = {
     "PromptPalette_F": PromptPalette_F,
     "SimpleMultiConcatText": SimpleMultiConcatText,
     "SimpleKeyValueJson": SimpleKeyValueJson,
+    "SimpleCastNumbersToString": SimpleCastNumbersToString,
     "GetFirstWord": GetFirstWord,
     "GetFirstWordList": GetFirstWordList,
     "PromptTabs": PromptTabs,
@@ -3412,6 +3535,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptPalette_F": "PromptPalette-F",
     "SimpleMultiConcatText": "Simple Multi Concat Text",
     "SimpleKeyValueJson": "Simple Key Value JSON",
+    "SimpleCastNumbersToString": "Simple Cast Numbers to String",
     "GetFirstWord": "Get First Word",
     "GetFirstWordList": "Get First Word (List)",
     "PromptTabs": "Prompt Tabs",

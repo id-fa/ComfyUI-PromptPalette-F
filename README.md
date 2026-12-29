@@ -7,6 +7,7 @@
 | [PromptPalette-F](#promptpalette-f) | チェックボックスでフレーズをON/OFF、重み調整、グループ一括制御ができるプロンプトエディタ |
 | [Simple Multi Concat Text](#simple-multi-concat-text) | 最大5つのテキスト入力を区切り文字で結合 |
 | [Simple Key Value JSON](#simple-key-value-json) | キーと値のテキストのペアからシンプルな JSON を作る（LLM にラベル付きテキストを渡す用） |
+| [Simple Cast Numbers to String](#simple-cast-numbers-to-string) | 最大4つの数値を区切り文字で結合して文字列にする（`1024x768`・`16:9` など） |
 | [Get First Word](#get-first-word) | 区切り語（文字列または正規表現）より前の部分を取り出す |
 | [Get First Word (List)](#get-first-word-list) | Get First Word をリストの各要素に適用 |
 | [Prompt Tabs](#prompt-tabs) | 名前付きタブで複数のプロンプトを保持し、アクティブなタブの内容を出力 |
@@ -163,6 +164,30 @@ Nodes 2.0モードでは編集モード時の設定行に省略表示されま�
 | `json` | STRING | JSON 文字列。改行や `"` は JSON としてエスケープされ、日本語などはそのまま（`\uXXXX` にせず）出力されます。有効なペアが1つもないときは `{}` |
 
 - 同じキーが複数ある場合は、最初に出てきた位置に、最後の値が入ります
+
+---
+
+# Simple Cast Numbers to String
+
+- カテゴリ: `PromptPalette-F`
+- 表示名: `Simple Cast Numbers to String`
+- クラス: `SimpleCastNumbersToString`
+
+最大4つの数値を区切り文字で結合して1つの文字列にするUIなしのユーティリティノードです。`1024` と `768` を `x` で結合して `1024x768`、`16` と `9` を `:` で結合して `16:9` のように使います。接続が1つだけでも動作し、その場合は数値を文字列に変換するだけになります。
+
+入力:
+
+| 入力 | 型 | 説明 |
+| --- | --- | --- |
+| `number1`〜`number4` | INT / FLOAT | 結合する数値（すべて接続専用のスロット。INT と FLOAT のどちらも接続できます）。未接続のスロットは飛ばされ、番号順に結合されます |
+| `separator` | STRING | 数値の間に入れる文字（デフォルト：`,`）。`x` や `:` など任意の文字列を指定できます。`\n`（改行）・`\t`（タブ）・`\r`（復帰）と書くとその文字として解釈されます |
+| `max_decimals` | INT | FLOAT を丸める小数点以下の最大桁数（0〜15、デフォルト：`6`）。末尾の `0` は取り除かれます（`1.50` → `1.5`、`2.0` → `2`）。INT の値は変更されません |
+
+出力:
+
+| 出力 | 型 | 意味 |
+| --- | --- | --- |
+| `text` | STRING | 数値を区切り文字で結合した文字列。1つも接続されていないときは空文字 |
 
 ---
 
@@ -637,6 +662,7 @@ A custom node for ComfyUI that makes prompt editing easier by allowing phrase sw
 | [PromptPalette-F](#comfyui-promptpalette-f-1) | Prompt editor with checkbox toggles, weight adjustment and group batch control |
 | [Simple Multi Concat Text](#simple-multi-concat-text-node) | Joins up to 5 text inputs with a separator |
 | [Simple Key Value JSON](#simple-key-value-json-node) | Builds a flat JSON object from key / value text pairs (for handing labeled text to an LLM) |
+| [Simple Cast Numbers to String](#simple-cast-numbers-to-string-node) | Joins up to 4 numbers into one string with a separator (`1024x768`, `16:9`, …) |
 | [Get First Word](#get-first-word-node) | Returns the text before a stop word (literal or regex) |
 | [Get First Word (List)](#get-first-word-list-node) | Applies Get First Word to every item of a LIST |
 | [Prompt Tabs](#prompt-tabs-node) | Holds any number of named prompt tabs and outputs the active one |
@@ -785,6 +811,30 @@ Output:
 | `json` | STRING | The JSON text. Line breaks and `"` are escaped as JSON; non-ASCII text is kept as-is (no `\uXXXX`). `{}` when no pair is filled in |
 
 - When the same key appears more than once, it keeps its first position and takes the last value
+
+---
+
+## Simple Cast Numbers to String Node
+
+- Category: `PromptPalette-F`
+- Display name: `Simple Cast Numbers to String`
+- Class: `SimpleCastNumbersToString`
+
+A UI-less utility node that joins up to 4 numbers into one string with a separator: `1024` and `768` joined with `x` give `1024x768`, `16` and `9` joined with `:` give `16:9`. A single wired number works too; it is then just converted to text.
+
+Inputs:
+
+| Input | Type | Description |
+| --- | --- | --- |
+| `number1`–`number4` | INT / FLOAT | Numbers to join (all wire-only slots; both INT and FLOAT can be wired). Unconnected slots are skipped and the rest are joined in slot order |
+| `separator` | STRING | Text placed between the numbers (default: `,`). Any string such as `x` or `:` works. `\n` (newline), `\t` (tab) and `\r` (carriage return) typed here are read as that character |
+| `max_decimals` | INT | Maximum number of decimal places a FLOAT is rounded to (0–15, default `6`). Trailing zeros are dropped (`1.50` → `1.5`, `2.0` → `2`). INT values are never changed |
+
+Output:
+
+| Output | Type | Meaning |
+| --- | --- | --- |
+| `text` | STRING | The numbers joined with the separator. Empty when nothing is wired |
 
 ---
 
