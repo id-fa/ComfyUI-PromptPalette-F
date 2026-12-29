@@ -6,6 +6,7 @@
 |---|---|
 | [PromptPalette-F](#promptpalette-f) | チェックボックスでフレーズをON/OFF、重み調整、グループ一括制御ができるプロンプトエディタ |
 | [Simple Multi Concat Text](#simple-multi-concat-text) | 最大5つのテキスト入力を区切り文字で結合 |
+| [Simple Key Value JSON](#simple-key-value-json) | キーと値のテキストのペアからシンプルな JSON を作る（LLM にラベル付きテキストを渡す用） |
 | [Get First Word](#get-first-word) | 区切り語（文字列または正規表現）より前の部分を取り出す |
 | [Get First Word (List)](#get-first-word-list) | Get First Word をリストの各要素に適用 |
 | [Prompt Tabs](#prompt-tabs) | 名前付きタブで複数のプロンプトを保持し、アクティブなタブの内容を出力 |
@@ -134,6 +135,33 @@ Nodes 2.0モードでは編集モード時の設定行に省略表示されま�
 | 出力 | 型 | 意味 |
 | --- | --- | --- |
 | `text` | STRING | 有効な入力を区切り文字で連結したテキスト |
+
+---
+
+# Simple Key Value JSON
+
+- カテゴリ: `PromptPalette-F`
+- 表示名: `Simple Key Value JSON`
+- クラス: `SimpleKeyValueJson`
+
+キーと値のテキストのペアから `{"key1": "value1", "key2": "value2"}` 形式のシンプルな JSON を作るUIなしのユーティリティノードです。ラベル付きのテキストを LLM に渡す用途を想定しています。値はテキストのみ、ネストはありません。
+
+入力:
+
+| 入力 | 型 | 説明 |
+| --- | --- | --- |
+| `key1`〜`key5` | STRING | 各ペアのキー（ラベル）。前後の空白は取り除かれます。キーが空のペアは出力に含まれません |
+| `value1`〜`value5` | STRING | 各ペアの値（複数行可）。直接入力するか、他ノードの STRING をこのテキストフィールドに接続します。文字列以外が接続された場合は文字列化されます |
+| `skip_empty_values` | BOOLEAN | ONで値が空（空白のみを含む）のペアを出力から除外（デフォルトOFF＝`"key": ""` として出力） |
+| `pretty` | BOOLEAN | ONでインデント付きの複数行 JSON にする（デフォルトOFF＝1行） |
+
+出力:
+
+| 出力 | 型 | 意味 |
+| --- | --- | --- |
+| `json` | STRING | JSON 文字列。改行や `"` は JSON としてエスケープされ、日本語などはそのまま（`\uXXXX` にせず）出力されます。有効なペアが1つもないときは `{}` |
+
+- 同じキーが複数ある場合は、最初に出てきた位置に、最後の値が入ります
 
 ---
 
@@ -607,6 +635,7 @@ A custom node for ComfyUI that makes prompt editing easier by allowing phrase sw
 |---|---|
 | [PromptPalette-F](#comfyui-promptpalette-f-1) | Prompt editor with checkbox toggles, weight adjustment and group batch control |
 | [Simple Multi Concat Text](#simple-multi-concat-text-node) | Joins up to 5 text inputs with a separator |
+| [Simple Key Value JSON](#simple-key-value-json-node) | Builds a flat JSON object from key / value text pairs (for handing labeled text to an LLM) |
 | [Get First Word](#get-first-word-node) | Returns the text before a stop word (literal or regex) |
 | [Get First Word (List)](#get-first-word-list-node) | Applies Get First Word to every item of a LIST |
 | [Prompt Tabs](#prompt-tabs-node) | Holds any number of named prompt tabs and outputs the active one |
@@ -727,6 +756,33 @@ Output:
 | Output | Type | Meaning |
 | --- | --- | --- |
 | `text` | STRING | The valid inputs joined with the separator |
+
+---
+
+## Simple Key Value JSON Node
+
+- Category: `PromptPalette-F`
+- Display name: `Simple Key Value JSON`
+- Class: `SimpleKeyValueJson`
+
+A UI-less utility node that builds a simple JSON object such as `{"key1": "value1", "key2": "value2"}` from key / value text pairs. Intended for handing labeled text to an LLM. Values are text only and there is no nesting.
+
+Inputs:
+
+| Input | Type | Description |
+| --- | --- | --- |
+| `key1`–`key5` | STRING | Key (label) of each pair. Surrounding whitespace is trimmed. A pair with an empty key is left out |
+| `value1`–`value5` | STRING | Value of each pair (multiline). Type it, or wire another node's STRING into the text field. A non-string value is converted to a string |
+| `skip_empty_values` | BOOLEAN | When ON, pairs whose value is empty (or whitespace only) are left out (default OFF: emitted as `"key": ""`) |
+| `pretty` | BOOLEAN | When ON, the JSON is indented over several lines (default OFF: one line) |
+
+Output:
+
+| Output | Type | Meaning |
+| --- | --- | --- |
+| `json` | STRING | The JSON text. Line breaks and `"` are escaped as JSON; non-ASCII text is kept as-is (no `\uXXXX`). `{}` when no pair is filled in |
+
+- When the same key appears more than once, it keeps its first position and takes the last value
 
 ---
 

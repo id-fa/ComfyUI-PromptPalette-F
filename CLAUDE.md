@@ -9,6 +9,7 @@ ComfyUI-PromptPalette-F is a ComfyUI extension that bundles one rich interactive
 Bundled nodes:
 - **PromptPalette_F** (`PromptPalette-F`) — full interactive prompt editor with dual-mode frontend (Classic LiteGraph + Nodes 2.0 DOM widget)
 - **SimpleMultiConcatText** (`Simple Multi Concat Text`) — UI-less, joins up to 5 text inputs with a separator
+- **SimpleKeyValueJson** (`Simple Key Value JSON`) — UI-less, builds a flat JSON object (`{"key1": "value1", …}`) from 5 key / value text-field pairs, for handing labeled text to an LLM. Added 2026-12-29
 - **GetFirstWord** (`Get First Word`) — UI-less, returns the text before the first occurrence of a stop word (literal or regex)
 - **GetFirstWordList** (`Get First Word (List)`) — UI-less, applies Get First Word to every item of a LIST input, outputs both joined STRING and a LIST
 - **PromptTabs** (`Prompt Tabs`) — notepad-style node holding any number of named prompt tabs; outputs the active tab's text (STRING) and its name (STRING). Tabs can be reordered with `◀`/`▶` buttons on the active tab. Has its own frontend (`web/prompt_tabs.js`). Ported from ComfyUI-Lenient-Switch on 2026-06-03
@@ -518,7 +519,7 @@ This project requires no build process or package management - it's a pure Comfy
   - `RETURN_TYPES = ("STRING", "LIST")`, `RETURN_NAMES = ("text", "list")`
   - `execute()`: defensive coercion for `items` (None/tuple/set/str/wrong-type all handled), calls `GetFirstWord.process_one()` for each element, joins with `text_separator` for the `text` output, returns raw results for the `list` output
 - **`PlamoTranslate_F` block** (constants `_PLAMO_*`, `_PlamoLRU`, `_plamo_ensure_model`, `_plamo_numba_stub_modules`, `_plamo_import_file`, `_PlamoRuntime`, `_plamo_get_runtime` / `_plamo_unload_runtime`, then the node class) — sits just above the "Prompt Tabs + Translate" route section. `execute()` = blank short-circuit → LRU lookup → (lock) load runtime → `_translate_text()` (d-tag mode dispatch → `_translate_segment()` → `runtime.translate()`) → optional unload → LRU store
-- **V3 Extension**: `PromptPaletteExtension.get_node_list()` returns every node class (eleven as of 2026-12-14, `MetadataViewer_F` last — an output node since 2026-12-16). Only defined if `V3_AVAILABLE`
+- **V3 Extension**: `PromptPaletteExtension.get_node_list()` returns every node class (twelve as of 2026-12-29, `MetadataViewer_F` last — an output node since 2026-12-16). Only defined if `V3_AVAILABLE`
 - **V1 Legacy Exports**: `NODE_CLASS_MAPPINGS`, `NODE_DISPLAY_NAME_MAPPINGS`, `WEB_DIRECTORY` (always defined). All nodes registered
 
 ### __init__.py Structure:
@@ -544,6 +545,12 @@ This project includes `pyproject.toml` for ComfyUI registry publication followin
 - **Repository**: https://github.com/id-fa/ComfyUI-PromptPalette-F
 
 ## Development Status
+
+### Recent Changes (December 29, 2026)
+- ✅ **`SimpleKeyValueJson` node added** (`nodes.py` + `__init__.py` + 8 tests; README JA+EN; `pyproject.toml` → 2.11.0). A 12th node, UI-less (no frontend file): `key1`/`value1` … `key5`/`value5` text fields → one `json` STRING output. Requested as "a simple `key1:value1,key2:value2` JSON generator for passing labeled text to an LLM"; the user accepted a fixed 5 pairs, text-only values, no nesting
+  - **Inputs are plain STRING widgets, NOT `forceInput` slots** (the user asked for "wire into the text field"): `keyN` single-line, `valueN` multiline, all optional. Order is `key1, value1, …, key5, value5, skip_empty_values, pretty`; `PAIR_COUNT = 5` drives both `define_schema` and `INPUT_TYPES`. **If pairs are ever added, append them AFTER `pretty`** (index stability of saved `widgets_values`) — raising `PAIR_COUNT` alone would insert them before the two options
+  - **`build(pairs, skip_empty_values, pretty)`** classmethod holds the logic; `execute(skip_empty_values, pretty, **kwargs)` only collects the pairs. Key is stripped, empty key → pair dropped; value `None` → `""`, non-string → `str()`; an empty value is KEPT unless `skip_empty_values`; a repeated key keeps its first position and takes the last value. `json.dumps(..., ensure_ascii=False, indent=2 if pretty else None)` — non-ASCII text stays readable for the LLM; nothing filled in → `{}`
+  - **Verified**: 156 tests pass; under the real ComfyUI venv (`V3_AVAILABLE=True`) `define_schema()` builds and `execute()` returns the expected `NodeOutput`. Not queued in a live ComfyUI, so the look of the node (5 multiline fields) and wiring into a value field are unconfirmed
 
 ### Recent Changes (December 25, 2026)
 - ✅ **`PlamoTranslate_F`: a broken Python environment is now explained in the error** (`nodes.py` + 3 tests; `pyproject.toml` → 2.10.2). Reported as `ValueError: Unable to compare versions for numpy>=1.17: need=1.17 found=None` from `import transformers` inside `_plamo_get_runtime`

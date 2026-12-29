@@ -338,6 +338,99 @@ class SimpleMultiConcatText(BaseNodeClass):
             return (result,)
 
 
+class SimpleKeyValueJson(BaseNodeClass):
+    """Build a flat JSON object from key / value text pairs. UI-less utility.
+
+    Meant for handing labeled text to an LLM: {"key1": "value1", ...}.
+    Values are text only and there is no nesting.
+    """
+
+    # Number of key / value pairs. New pairs would have to be appended AFTER
+    # the option inputs to keep saved widgets_values index-stable.
+    PAIR_COUNT = 5
+
+    if V3_AVAILABLE:
+        @classmethod
+        def define_schema(cls):
+            inputs = []
+            for i in range(1, cls.PAIR_COUNT + 1):
+                inputs.append(io.String.Input(f"key{i}", default="", optional=True))
+                inputs.append(io.String.Input(f"value{i}", default="", multiline=True, optional=True))
+            inputs.append(io.Boolean.Input("skip_empty_values", default=False, optional=True))
+            inputs.append(io.Boolean.Input("pretty", default=False, optional=True))
+            return io.Schema(
+                node_id="SimpleKeyValueJson",
+                display_name="Simple Key Value JSON",
+                category="Prompt Palette-F",
+                inputs=inputs,
+                outputs=[
+                    io.String.Output(display_name="json"),
+                ],
+            )
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        optional = {}
+        for i in range(1, cls.PAIR_COUNT + 1):
+            optional[f"key{i}"] = ("STRING", {
+                "default": "",
+                "tooltip": "Key (label) of this pair. A pair with an empty key is left out.",
+            })
+            optional[f"value{i}"] = ("STRING", {
+                "default": "",
+                "multiline": True,
+                "tooltip": "Value text of this pair. Type it here or wire a STRING into this field.",
+            })
+        optional["skip_empty_values"] = ("BOOLEAN", {
+            "default": False,
+            "tooltip": "Leave out pairs whose value is empty (or whitespace only).",
+        })
+        optional["pretty"] = ("BOOLEAN", {
+            "default": False,
+            "tooltip": "Indent the JSON over several lines instead of one compact line.",
+        })
+        return {"required": {}, "optional": optional}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("json",)
+    FUNCTION = "execute"
+    CATEGORY = "Prompt Palette-F"
+
+    @classmethod
+    def build(cls, pairs, skip_empty_values=False, pretty=False):
+        """pairs: iterable of (key, value). Returns the JSON text."""
+        data = {}
+        for key, value in pairs:
+            if key is None:
+                continue
+            key = (key if isinstance(key, str) else str(key)).strip()
+            if key == "":
+                continue
+            if value is None:
+                value = ""
+            elif not isinstance(value, str):
+                value = str(value)
+            if skip_empty_values and value.strip() == "":
+                continue
+            # A repeated key keeps its first position and takes the last value.
+            data[key] = value
+        # ensure_ascii=False: keep Japanese etc. readable for the LLM.
+        return json.dumps(data, ensure_ascii=False, indent=2 if pretty else None)
+
+    @classmethod
+    def execute(cls, skip_empty_values=False, pretty=False, **kwargs):
+        pairs = [
+            (kwargs.get(f"key{i}"), kwargs.get(f"value{i}"))
+            for i in range(1, cls.PAIR_COUNT + 1)
+        ]
+        result = cls.build(pairs, skip_empty_values=bool(skip_empty_values), pretty=bool(pretty))
+
+        if V3_AVAILABLE:
+            return io.NodeOutput(result)
+        else:
+            return (result,)
+
+
 class GetFirstWord(BaseNodeClass):
     """Return the portion of text before the first occurrence of stop_word. UI-less utility."""
 
@@ -3274,7 +3367,7 @@ if V3_AVAILABLE:
             return os.path.join(os.path.dirname(os.path.realpath(__file__)), "web")
 
         async def get_node_list(self):
-            return [PromptPalette_F, SimpleMultiConcatText, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F, MetadataViewer_F]
+            return [PromptPalette_F, SimpleMultiConcatText, SimpleKeyValueJson, GetFirstWord, GetFirstWordList, PromptTabs, PromptTabsTranslate, NodeValueTemplate, GemmaTranslate, GemmaImagePrompt, PlamoTranslate_F, MetadataViewer_F]
 
     async def comfy_entrypoint():
         return PromptPaletteExtension()
@@ -3284,6 +3377,7 @@ if V3_AVAILABLE:
 NODE_CLASS_MAPPINGS = {
     "PromptPalette_F": PromptPalette_F,
     "SimpleMultiConcatText": SimpleMultiConcatText,
+    "SimpleKeyValueJson": SimpleKeyValueJson,
     "GetFirstWord": GetFirstWord,
     "GetFirstWordList": GetFirstWordList,
     "PromptTabs": PromptTabs,
@@ -3297,6 +3391,7 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptPalette_F": "PromptPalette-F",
     "SimpleMultiConcatText": "Simple Multi Concat Text",
+    "SimpleKeyValueJson": "Simple Key Value JSON",
     "GetFirstWord": "Get First Word",
     "GetFirstWordList": "Get First Word (List)",
     "PromptTabs": "Prompt Tabs",

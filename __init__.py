@@ -10,6 +10,7 @@
 from .nodes import (
     PromptPalette_F,
     SimpleMultiConcatText,
+    SimpleKeyValueJson,
     GetFirstWord,
     GetFirstWordList,
     PromptTabs,
@@ -25,6 +26,7 @@ from .nodes import (
 NODE_CLASS_MAPPINGS = {
     "PromptPalette_F": PromptPalette_F,
     "SimpleMultiConcatText": SimpleMultiConcatText,
+    "SimpleKeyValueJson": SimpleKeyValueJson,
     "GetFirstWord": GetFirstWord,
     "GetFirstWordList": GetFirstWordList,
     "PromptTabs": PromptTabs,
@@ -39,6 +41,7 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptPalette_F": "PromptPalette-F",
     "SimpleMultiConcatText": "Simple Multi Concat Text",
+    "SimpleKeyValueJson": "Simple Key Value JSON",
     "GetFirstWord": "Get First Word",
     "GetFirstWordList": "Get First Word (List)",
     "PromptTabs": "Prompt Tabs",

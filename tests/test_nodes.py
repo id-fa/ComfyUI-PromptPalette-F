@@ -23,6 +23,7 @@ import nodes  # noqa: E402
 from nodes import (  # noqa: E402
     PromptPalette_F,
     SimpleMultiConcatText,
+    SimpleKeyValueJson,
     GetFirstWord,
     GetFirstWordList,
     PromptTabs,
@@ -138,7 +139,7 @@ class TestStandaloneImport(unittest.TestCase):
         self.assertEqual(
             set(nodes.NODE_CLASS_MAPPINGS),
             {
-                "PromptPalette_F", "SimpleMultiConcatText", "GetFirstWord",
+                "PromptPalette_F", "SimpleMultiConcatText", "SimpleKeyValueJson", "GetFirstWord",
                 "GetFirstWordList", "PromptTabs", "PromptTabsTranslate",
                 "NodeValueTemplate", "GemmaTranslate", "GemmaImagePrompt",
                 "PlamoTranslate_F", "MetadataViewer_F",
@@ -904,6 +905,61 @@ class TestSimpleMultiConcatText(unittest.TestCase):
     def test_add_newline_applied(self):
         (out,) = SimpleMultiConcatText.execute(text1="a", add_newline=True)
         self.assertEqual(out, "a\n")
+
+
+class TestSimpleKeyValueJson(unittest.TestCase):
+    def test_pairs_become_a_flat_object(self):
+        import json
+        (out,) = SimpleKeyValueJson.execute(
+            key1="subject", value1="a cat", key2="style", value2="水彩画")
+        self.assertEqual(out, '{"subject": "a cat", "style": "水彩画"}')
+        self.assertEqual(json.loads(out), {"subject": "a cat", "style": "水彩画"})
+
+    def test_empty_key_is_left_out_and_empty_value_is_kept(self):
+        import json
+        (out,) = SimpleKeyValueJson.execute(
+            key1="a", value1="", key2="  ", value2="orphan", key3="c", value3="3")
+        self.assertEqual(json.loads(out), {"a": "", "c": "3"})
+
+    def test_skip_empty_values(self):
+        import json
+        (out,) = SimpleKeyValueJson.execute(
+            key1="a", value1=" \n", key2="b", value2="x", skip_empty_values=True)
+        self.assertEqual(json.loads(out), {"b": "x"})
+
+    def test_special_characters_are_escaped(self):
+        import json
+        value = 'line1\nline2 "quoted" \\ end'
+        (out,) = SimpleKeyValueJson.execute(key1="k", value1=value)
+        self.assertEqual(json.loads(out), {"k": value})
+        self.assertNotIn("\n", out)  # stays on one line
+
+    def test_non_string_and_none_values(self):
+        import json
+        (out,) = SimpleKeyValueJson.execute(
+            key1="n", value1=12, key2="none", value2=None)  # type: ignore[arg-type]
+        self.assertEqual(json.loads(out), {"n": "12", "none": ""})
+
+    def test_duplicate_key_takes_the_last_value(self):
+        import json
+        (out,) = SimpleKeyValueJson.execute(
+            key1="a", value1="1", key2="b", value2="2", key3="a", value3="3")
+        self.assertEqual(list(json.loads(out).items()), [("a", "3"), ("b", "2")])
+
+    def test_pretty_and_nothing_filled_in(self):
+        (out,) = SimpleKeyValueJson.execute(key1="a", value1="1", pretty=True)
+        self.assertEqual(out, '{\n  "a": "1"\n}')
+        (out,) = SimpleKeyValueJson.execute()
+        self.assertEqual(out, "{}")
+
+    def test_inputs_are_optional_text_fields_in_pair_order(self):
+        spec = SimpleKeyValueJson.INPUT_TYPES()
+        self.assertEqual(spec["required"], {})
+        names = list(spec["optional"])
+        self.assertEqual(names[:4], ["key1", "value1", "key2", "value2"])
+        self.assertEqual(names[-2:], ["skip_empty_values", "pretty"])
+        # Text fields, not wire-only slots: a value can be typed or wired.
+        self.assertNotIn("forceInput", spec["optional"]["value1"][1])
 
 
 class TestGetFirstWord(unittest.TestCase):
